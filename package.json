@@ -1,0 +1,27 @@
+{
+  "name": "horologe-flip-focus",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimalist Flip & Horology Focus Clock CRUD App with World Timezones, Pomodoro, Long Timer Timed Todos, and Ambient Soundscapes",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"node server/index.js\" \"vite --configLoader native\"",
+    "server": "node server/index.js",
+    "client": "vite --configLoader native",
+    "build": "vite build --configLoader native",
+    "preview": "vite preview --configLoader native",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "vite": "^6.0.5"
+  }
+}
