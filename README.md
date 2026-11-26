@@ -2,6 +2,12 @@
 
 An ultra-minimalist fullscreen black split-flap clock, Pomodoro, and long-session focus application built with **React (Vite)**, **Node.js / Express**, and **SQLite (`node:sqlite`)**.
 
+## Live Demo
+
+**[Launch Flip Clock on GitHub Pages](https://harshgurav.github.io/flipClock/)**
+
+> *Note: The GitHub Pages deployment hosts the static React frontend; backend Express/SQLite persistence features require running the server locally.*
+
 ## Design & Interaction
 
 - **Pure Clock Canvas**: Only the 3D split-flap clock sits on the screen — zero page clutter or unnecessary text.
