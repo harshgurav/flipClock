@@ -575,7 +575,7 @@ export default function App() {
   // ==========================================
   // TIMEZONES CRUD, DEFAULT, & SPLIT SCREEN
   // ==========================================
-  function handleSelectZone(tzOrNull) {
+  function handleSelectZone(tzOrNull, options = {}) {
     const nextKey = tzOrNull ? String(tzOrNull.id) : 'local';
     setActiveZoneKey(nextKey);
     if (mode !== 'clock') {
@@ -583,7 +583,9 @@ export default function App() {
       setMode('clock');
       api.updateSettings({ active_mode: 'clock' }).catch(() => {});
     }
-    setOpenMenu(null);
+    if (!options.keepMenuOpen) {
+      setOpenMenu(null);
+    }
   }
 
   async function handleMakeDefaultTimezone(tzOrNull) {
@@ -933,8 +935,8 @@ export default function App() {
         </main>
       )}
 
-      {/* Subtle Bottom Action Bar — Only when cursor moves */}
-      {(isTimerMode || canOfferMakeDefault) && (
+      {/* Subtle Bottom Action Bar — Only when cursor/touch moves */}
+      {(isTimerMode || canOfferMakeDefault || (isPortrait && timezones.length > 0)) && (
         <div className={`floating-bottombar ${uiVisible ? 'visible' : ''}`}>
           {isTimerMode ? (
             <>
@@ -971,6 +973,26 @@ export default function App() {
                 </button>
               )}
             </>
+          ) : isPortrait && timezones.length > 0 ? (
+            <div className="mobile-bottom-zones">
+              <button
+                type="button"
+                className={`outline-btn ${activeZoneKey === 'local' ? 'is-engaged' : ''}`}
+                onClick={() => handleSelectZone(null)}
+              >
+                <span>Local</span>
+              </button>
+              {timezones.map((tz) => (
+                <button
+                  key={tz.id}
+                  type="button"
+                  className={`outline-btn ${String(activeZoneKey) === String(tz.id) ? 'is-engaged' : ''}`}
+                  onClick={() => handleSelectZone(tz)}
+                >
+                  <span>{tz.label}</span>
+                </button>
+              ))}
+            </div>
           ) : (
             canOfferMakeDefault && (
               <button

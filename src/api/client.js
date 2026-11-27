@@ -1,6 +1,33 @@
 const BASE = '/api';
 const LS_PREFIX = 'flipclock_crud_v1_';
 
+// Detect static hosts (e.g. GitHub Pages *.github.io) so zero /api 404 requests are ever fired
+const IS_LOCAL_ENV =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(window.location.hostname));
+
+let backendStatus = IS_LOCAL_ENV ? null : false; // null = unknown, true = online, false = use localStorage
+let healthCheckPromise = null;
+
+async function isBackendAvailable() {
+  if (backendStatus !== null) return backendStatus;
+  if (!healthCheckPromise) {
+    healthCheckPromise = fetch(`${BASE}/health`, { method: 'GET' })
+      .then((res) => {
+        const ct = res.headers.get('content-type') || '';
+        backendStatus = res.ok && ct.includes('application/json');
+        return backendStatus;
+      })
+      .catch(() => {
+        backendStatus = false;
+        return false;
+      });
+  }
+  return healthCheckPromise;
+}
+
 function readLocal(key, fallback) {
   try {
     const raw = localStorage.getItem(LS_PREFIX + key);
@@ -14,7 +41,7 @@ function writeLocal(key, val) {
   try {
     localStorage.setItem(LS_PREFIX + key, JSON.stringify(val));
   } catch {
-    // ignore quota errors
+    // ignore storage quota errors
   }
   return val;
 }
@@ -60,6 +87,7 @@ async function tryApi(path, options = {}) {
 
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
+    backendStatus = false;
     throw new Error('API_UNAVAILABLE');
   }
 
@@ -73,16 +101,20 @@ async function tryApi(path, options = {}) {
 }
 
 async function withFallback(apiFn, localFn) {
+  const online = await isBackendAvailable();
+  if (!online) {
+    return localFn();
+  }
   try {
     return await apiFn();
   } catch (err) {
     if (err?.isValidationError) throw err;
+    backendStatus = false;
     return localFn();
   }
 }
 
 export const api = {
-  // Settings
   getSettings: () =>
     withFallback(
       () => tryApi('/settings'),
@@ -105,7 +137,6 @@ export const api = {
       }
     ),
 
-  // Timezones CRUD
   getTimezones: () =>
     withFallback(
       () => tryApi('/timezones'),
@@ -186,7 +217,6 @@ export const api = {
       }
     ),
 
-  // Timer Presets CRUD
   getPresets: (mode) =>
     withFallback(
       () => tryApi(mode ? `/presets?mode=${encodeURIComponent(mode)}` : '/presets'),
@@ -235,7 +265,6 @@ export const api = {
       }
     ),
 
-  // Timed Todos CRUD
   getTodos: () =>
     withFallback(
       () => tryApi('/todos'),
@@ -324,7 +353,6 @@ export const api = {
       }
     ),
 
-  // Sessions
   createSession: (payload) =>
     withFallback(
       () => tryApi('/sessions', { method: 'POST', body: JSON.stringify(payload) }),

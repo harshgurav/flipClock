@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Menu,
   X,
@@ -26,6 +26,7 @@ import {
 
 export default function MobileSettingsMenu({
   isOpen,
+  initialSection = 'zones',
   onToggle,
   // Global settings
   nightMode,
@@ -72,7 +73,6 @@ export default function MobileSettingsMenu({
   onSelectZone,
   onMakeDefault,
   onCreateTimezone,
-  onUpdateTimezone,
   onDeleteTimezone,
   // Audio
   activeSound,
@@ -80,7 +80,11 @@ export default function MobileSettingsMenu({
   onSelectSound,
   onChangeVolume
 }) {
-  const [section, setSection] = useState('timer'); // 'timer' | 'zones' | 'audio'
+  const [section, setSection] = useState(initialSection);
+
+  useEffect(() => {
+    if (initialSection) setSection(initialSection);
+  }, [initialSection]);
 
   // Custom Long Timer duration
   const [customH, setCustomH] = useState(4);
@@ -102,23 +106,29 @@ export default function MobileSettingsMenu({
   const [editTodoH, setEditTodoH] = useState(0);
   const [editTodoM, setEditTodoM] = useState(30);
 
-  // Timezone search & rename state
+  // Simplified Timezone search state
   const catalog = useMemo(() => getSearchableTimezones(), []);
-  const [addingZone, setAddingZone] = useState(false);
   const [zoneQuery, setZoneQuery] = useState('');
-  const [editingZoneId, setEditingZoneId] = useState(null);
-  const [editZoneLabel, setEditZoneLabel] = useState('');
 
   const modePresets = presets.filter((p) => p.mode === mode);
   const isLocalDefault = !defaultTimezoneKey || defaultTimezoneKey === 'local';
-  const showZoneSearch = addingZone || timezones.length === 0;
+
+  const activeZoneObj =
+    activeZoneKey === 'local'
+      ? null
+      : timezones.find((t) => String(t.id) === String(activeZoneKey)) || null;
+
+  const isCurrentDefault =
+    activeZoneKey === 'local'
+      ? isLocalDefault
+      : Boolean(activeZoneObj && String(defaultTimezoneKey) === String(activeZoneObj.id));
 
   const zoneMatches = useMemo(() => {
     const q = zoneQuery.trim().toLowerCase();
     const existingIanas = new Set(timezones.map((t) => t.iana_zone));
     const pool = catalog.filter((item) => !existingIanas.has(item.iana));
-    if (!q) return pool.slice(0, 12);
-    return pool.filter((item) => item.searchText.includes(q)).slice(0, 18);
+    if (!q) return pool.slice(0, 8);
+    return pool.filter((item) => item.searchText.includes(q)).slice(0, 14);
   }, [catalog, zoneQuery, timezones]);
 
   function handleCustomDuration(e) {
@@ -211,9 +221,8 @@ export default function MobileSettingsMenu({
     if (!item) return;
     const existing = timezones.find((t) => t.iana_zone === item.iana);
     if (existing) {
-      onSelectZone(existing);
+      onSelectZone(existing, { keepMenuOpen: true });
       setZoneQuery('');
-      setAddingZone(false);
       return;
     }
     const created = await onCreateTimezone({
@@ -224,20 +233,16 @@ export default function MobileSettingsMenu({
       is_pinned: 0
     });
     setZoneQuery('');
-    setAddingZone(false);
     if (created) {
-      onSelectZone(created);
+      onSelectZone(created, { keepMenuOpen: true });
     }
   }
 
-  async function submitZoneRename(e, tz) {
+  async function handleSearchZoneSubmit(e) {
     e.preventDefault();
-    if (!editZoneLabel.trim()) return;
-    await onUpdateTimezone(tz.id, {
-      label: editZoneLabel.trim(),
-      city: editZoneLabel.trim()
-    });
-    setEditingZoneId(null);
+    if (zoneMatches.length > 0) {
+      await handleQuickAddZone(zoneMatches[0]);
+    }
   }
 
   return (
@@ -282,21 +287,21 @@ export default function MobileSettingsMenu({
 
           <div className="dropdown-divider" />
 
-          {/* Section Switcher: Timer | Zones | Audio */}
+          {/* Section Switcher: Zones | Timer | Audio */}
           <div className="seg-row">
-            <button
-              type="button"
-              className={`outline-chip ${section === 'timer' ? 'selected' : ''}`}
-              onClick={() => setSection('timer')}
-            >
-              Timer
-            </button>
             <button
               type="button"
               className={`outline-chip ${section === 'zones' ? 'selected' : ''}`}
               onClick={() => setSection('zones')}
             >
               Zones {timezones.length > 0 ? `(${timezones.length})` : ''}
+            </button>
+            <button
+              type="button"
+              className={`outline-chip ${section === 'timer' ? 'selected' : ''}`}
+              onClick={() => setSection('timer')}
+            >
+              Timer
             </button>
             <button
               type="button"
@@ -310,7 +315,127 @@ export default function MobileSettingsMenu({
           <div className="dropdown-divider" />
 
           {/* =====================================
-              1. TIMER, POMODORO & TIMED TODOS
+              1. STREAMLINED MOBILE TIMEZONES
+             ===================================== */}
+          {section === 'zones' && (
+            <div className="mobile-section-body">
+              {/* Saved Timezones — Clean 1-Tap Cards */}
+              <div className="mobile-zones-list">
+                <div className={`mobile-zone-item ${activeZoneKey === 'local' ? 'selected' : ''}`}>
+                  <button
+                    type="button"
+                    className="mobile-zone-item__select"
+                    onClick={() => onSelectZone(null)}
+                  >
+                    <span className="mobile-zone-item__name">
+                      Local
+                      {isLocalDefault && <em className="default-pill">Default</em>}
+                    </span>
+                    <span className="mono-dim">
+                      {(() => {
+                        const wt = getWallTimeInZone(nowDate, null);
+                        const h = use24h ? pad2(wt.hours24) : pad2(wt.hours12);
+                        return `${h}:${pad2(wt.minutes)}`;
+                      })()}
+                    </span>
+                  </button>
+                </div>
+
+                {timezones.map((tz) => {
+                  const wt = getWallTimeInZone(nowDate, tz.iana_zone);
+                  const h = use24h ? pad2(wt.hours24) : pad2(wt.hours12);
+                  const isSel = String(activeZoneKey) === String(tz.id);
+                  const isDef = Boolean(tz.is_default) || String(defaultTimezoneKey) === String(tz.id);
+
+                  return (
+                    <div key={tz.id} className={`mobile-zone-item ${isSel ? 'selected' : ''}`}>
+                      <button
+                        type="button"
+                        className="mobile-zone-item__select"
+                        onClick={() => onSelectZone(tz)}
+                      >
+                        <span className="mobile-zone-item__name">
+                          {tz.label}
+                          {isDef && <em className="default-pill">Default</em>}
+                        </span>
+                        <span className="mono-dim">{h}:{pad2(wt.minutes)}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="mobile-zone-remove"
+                        onClick={() => onDeleteTimezone(tz.id)}
+                        aria-label={`Remove ${tz.label}`}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Simple 1-Tap Actions for Default & Split View */}
+              {(timezones.length >= 1 || !isCurrentDefault) && (
+                <div className="seg-row">
+                  {!isCurrentDefault && (
+                    <button
+                      type="button"
+                      className="outline-chip"
+                      onClick={() => onMakeDefault(activeZoneObj)}
+                    >
+                      <Star size={12} style={{ marginRight: 5 }} />
+                      <span>Set {activeZoneObj ? activeZoneObj.label : 'Local'} Default</span>
+                    </button>
+                  )}
+
+                  {timezones.length >= 1 && (
+                    <button
+                      type="button"
+                      className={`outline-chip ${splitActive ? 'selected' : ''}`}
+                      onClick={onToggleSplit}
+                    >
+                      <Columns2 size={12} style={{ marginRight: 5 }} />
+                      <span>{splitActive ? 'Split: ON' : 'Split 2 Zones'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="dropdown-divider" />
+
+              {/* Instant 1-Tap Search & Popular City Chips */}
+              <form onSubmit={handleSearchZoneSubmit}>
+                <input
+                  type="text"
+                  placeholder="Add city (e.g. Tokyo, IST, London)..."
+                  value={zoneQuery}
+                  onChange={(e) => setZoneQuery(e.target.value)}
+                  className="minimal-input"
+                  style={{ width: '100%' }}
+                />
+              </form>
+
+              <div className="mobile-quick-cities">
+                {zoneMatches.map((item) => (
+                  <button
+                    key={item.iana}
+                    type="button"
+                    className="outline-chip mobile-city-chip"
+                    onClick={() => handleQuickAddZone(item)}
+                  >
+                    <Plus size={11} style={{ marginRight: 4 }} />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+                {zoneMatches.length === 0 && (
+                  <div className="empty-mini">No matching city</div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* =====================================
+              2. TIMER, POMODORO & TIMED TODOS
              ===================================== */}
           {section === 'timer' && (
             <div className="mobile-section-body">
@@ -680,195 +805,11 @@ export default function MobileSettingsMenu({
           )}
 
           {/* =====================================
-              2. TIMEZONES & SPLIT SCREEN
-             ===================================== */}
-          {section === 'zones' && (
-            <div className="mobile-section-body">
-              {timezones.length >= 1 && (
-                <div className="subsection-bar">
-                  <span className="micro-label">Zones</span>
-                  <button
-                    type="button"
-                    className={`outline-chip outline-chip--xs ${splitActive ? 'selected' : ''}`}
-                    onClick={onToggleSplit}
-                  >
-                    <Columns2 size={11} style={{ marginRight: 4 }} />
-                    <span>{splitActive ? 'Split ON' : 'Split'}</span>
-                  </button>
-                </div>
-              )}
-
-              <div className="dropdown-list">
-                <div className={`dropdown-row ${activeZoneKey === 'local' ? 'selected' : ''}`}>
-                  <button
-                    type="button"
-                    className="dropdown-row__main"
-                    onClick={() => onSelectZone(null)}
-                  >
-                    <span>Local {isLocalDefault ? '★' : ''}</span>
-                    <span className="mono-dim">
-                      {(() => {
-                        const wt = getWallTimeInZone(nowDate, null);
-                        const h = use24h ? pad2(wt.hours24) : pad2(wt.hours12);
-                        return `${h}:${pad2(wt.minutes)}`;
-                      })()}
-                    </span>
-                  </button>
-                  <div className="dropdown-row__actions">
-                    <button
-                      type="button"
-                      className={`mini-icon-btn ${isLocalDefault ? 'active' : ''}`}
-                      onClick={() => onMakeDefault(null)}
-                    >
-                      <Star size={11} fill={isLocalDefault ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
-                </div>
-
-                {timezones.map((tz) => {
-                  const wt = getWallTimeInZone(nowDate, tz.iana_zone);
-                  const h = use24h ? pad2(wt.hours24) : pad2(wt.hours12);
-                  const isSel = String(activeZoneKey) === String(tz.id);
-                  const isDef = Boolean(tz.is_default) || String(defaultTimezoneKey) === String(tz.id);
-
-                  if (editingZoneId === tz.id) {
-                    return (
-                      <form
-                        key={tz.id}
-                        className="inline-edit-row"
-                        onSubmit={(e) => submitZoneRename(e, tz)}
-                      >
-                        <input
-                          type="text"
-                          value={editZoneLabel}
-                          onChange={(e) => setEditZoneLabel(e.target.value)}
-                          className="minimal-input"
-                          required
-                        />
-                        <button type="submit" className="mini-icon-btn">
-                          <Check size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => setEditingZoneId(null)}
-                        >
-                          <X size={12} />
-                        </button>
-                      </form>
-                    );
-                  }
-
-                  return (
-                    <div key={tz.id} className={`dropdown-row ${isSel ? 'selected' : ''}`}>
-                      <button
-                        type="button"
-                        className="dropdown-row__main"
-                        onClick={() => onSelectZone(tz)}
-                      >
-                        <span>
-                          {tz.label} {isDef ? '★' : ''}
-                        </span>
-                        <span className="mono-dim">{h}:{pad2(wt.minutes)}</span>
-                      </button>
-
-                      <div className="dropdown-row__actions">
-                        <button
-                          type="button"
-                          className={`mini-icon-btn ${isDef ? 'active' : ''}`}
-                          onClick={() => onMakeDefault(tz)}
-                        >
-                          <Star size={11} fill={isDef ? 'currentColor' : 'none'} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => {
-                            setEditingZoneId(tz.id);
-                            setEditZoneLabel(tz.label);
-                          }}
-                        >
-                          <Pencil size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => onDeleteTimezone(tz.id)}
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="dropdown-divider" />
-
-              {!showZoneSearch ? (
-                <button
-                  type="button"
-                  className="outline-btn outline-btn--full"
-                  onClick={() => setAddingZone(true)}
-                >
-                  <Plus size={13} />
-                  <span>Add Timezone</span>
-                </button>
-              ) : (
-                <div className="compact-form">
-                  <div className="compact-form__row">
-                    <input
-                      type="text"
-                      placeholder="Search city or zone..."
-                      value={zoneQuery}
-                      onChange={(e) => setZoneQuery(e.target.value)}
-                      className="minimal-input"
-                    />
-                    {timezones.length > 0 && (
-                      <button
-                        type="button"
-                        className="mini-icon-btn"
-                        onClick={() => {
-                          setAddingZone(false);
-                          setZoneQuery('');
-                        }}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="dropdown-list dropdown-list--compact">
-                    {zoneMatches.map((item) => {
-                      const wt = getWallTimeInZone(nowDate, item.iana);
-                      const h = use24h ? pad2(wt.hours24) : pad2(wt.hours12);
-                      return (
-                        <button
-                          key={item.iana}
-                          type="button"
-                          className="dropdown-item"
-                          onClick={() => handleQuickAddZone(item)}
-                        >
-                          <span>{item.label}</span>
-                          <span className="mono-dim">{h}:{pad2(wt.minutes)} +</span>
-                        </button>
-                      );
-                    })}
-                    {zoneMatches.length === 0 && (
-                      <div className="empty-mini">No matching timezone</div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* =====================================
               3. AUDIO
              ===================================== */}
           {section === 'audio' && (
             <div className="mobile-section-body">
-              <div className="dropdown-list">
+              <div className="mobile-zones-list">
                 <button
                   type="button"
                   className={`dropdown-item ${activeSound === 'off' ? 'selected' : ''}`}

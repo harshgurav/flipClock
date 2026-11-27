@@ -896,6 +896,112 @@ button {
   height: 28px;
 }
 
+.mobile-zones-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-zone-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--btn-outline);
+  border-radius: 10px;
+  padding: 2px 4px;
+  transition: border-color 0.15s ease;
+}
+
+.mobile-zone-item.selected {
+  border-color: var(--btn-outline-engaged);
+}
+
+.mobile-zone-item__select {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-main);
+  text-align: left;
+  min-width: 0;
+  transition: all 0.15s ease;
+}
+
+.mobile-zone-item__select:hover,
+.mobile-zone-item__select:active {
+  background: var(--btn-fill-bg);
+  color: var(--btn-fill-text);
+}
+
+.mobile-zone-item__select:hover .mono-dim,
+.mobile-zone-item__select:active .mono-dim {
+  color: var(--btn-fill-text);
+}
+
+.mobile-zone-item__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.default-pill {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  border: 1px solid var(--btn-outline-engaged);
+  opacity: 0.85;
+}
+
+.mobile-zone-remove {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--btn-text);
+  flex-shrink: 0;
+}
+
+.mobile-zone-remove:hover,
+.mobile-zone-remove:active {
+  background: var(--btn-fill-bg);
+  color: var(--btn-fill-text);
+}
+
+.mobile-quick-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mobile-city-chip {
+  flex: 0 1 auto;
+  padding: 6px 10px;
+}
+
+.mobile-bottom-zones {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 92vw;
+  overflow-x: auto;
+  padding: 2px 4px;
+  scrollbar-width: none;
+}
+
+.mobile-bottom-zones::-webkit-scrollbar {
+  display: none;
+}
+
 /* Force Vertical Stack (01 above 24) in Portrait */
 .pure-screen.is-portrait .flip-clock-row,
 .flip-clock-stage--vertical .flip-clock-row {
