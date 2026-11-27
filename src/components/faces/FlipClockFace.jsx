@@ -59,21 +59,34 @@ export default function FlipClockFace({
   secondsStr,
   showHours = true,
   showSeconds = true,
-  ampm = ''
+  ampm = '',
+  zoneLabel = '',
+  vertical = false
 }) {
+  const pairCount = (showHours ? 1 : 0) + 1 + (showSeconds ? 1 : 0);
+
   return (
-    <div className="flip-clock-stage" aria-live="off">
-      <div className="flip-clock-row">
+    <div
+      className={`flip-clock-stage flip-clock-stage--rows-${pairCount} ${
+        vertical ? 'flip-clock-stage--vertical' : 'flip-clock-stage--horizontal'
+      }`}
+      aria-live="off"
+    >
+      {zoneLabel && <div className="flip-zone-caption">{zoneLabel}</div>}
+
+      <div className={`flip-clock-row ${vertical ? 'is-vertical' : 'is-horizontal'}`}>
         {showHours && (
           <>
             <div className="flip-pair">
               <FlipCard digit={hoursStr[0]} badge={ampm} />
               <FlipCard digit={hoursStr[1]} />
             </div>
-            <div className="flip-colon" aria-hidden="true">
-              <span />
-              <span />
-            </div>
+            {!vertical && (
+              <div className="flip-colon" aria-hidden="true">
+                <span />
+                <span />
+              </div>
+            )}
           </>
         )}
 
@@ -84,10 +97,12 @@ export default function FlipClockFace({
 
         {showSeconds && (
           <>
-            <div className="flip-colon" aria-hidden="true">
-              <span />
-              <span />
-            </div>
+            {!vertical && (
+              <div className="flip-colon" aria-hidden="true">
+                <span />
+                <span />
+              </div>
+            )}
             <div className="flip-pair">
               <FlipCard digit={secondsStr[0]} />
               <FlipCard digit={secondsStr[1]} />

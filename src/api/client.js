@@ -1,6 +1,55 @@
 const BASE = '/api';
+const LS_PREFIX = 'flipclock_crud_v1_';
 
-async function request(path, options = {}) {
+function readLocal(key, fallback) {
+  try {
+    const raw = localStorage.getItem(LS_PREFIX + key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal(key, val) {
+  try {
+    localStorage.setItem(LS_PREFIX + key, JSON.stringify(val));
+  } catch {
+    // ignore quota errors
+  }
+  return val;
+}
+
+function nextId(items) {
+  return items.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
+}
+
+const DEFAULT_SETTINGS = {
+  night_mode: 'false',
+  use_24h: 'false',
+  show_seconds: 'true',
+  auto_advance_todos: 'true',
+  active_mode: 'clock',
+  long_timer_seconds: '14400',
+  default_timezone: 'local'
+};
+
+const DEFAULT_PRESETS = [
+  { id: 1, name: 'Classic (25m)', mode: 'pomodoro', duration_seconds: 1500, short_break_seconds: 300, long_break_seconds: 900, cycles_before_long_break: 4 },
+  { id: 2, name: 'Deep Flow (50m)', mode: 'pomodoro', duration_seconds: 3000, short_break_seconds: 600, long_break_seconds: 1200, cycles_before_long_break: 3 },
+  { id: 3, name: '4-Hour Marathon', mode: 'long_timer', duration_seconds: 14400, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 },
+  { id: 4, name: '2-Hour Block', mode: 'long_timer', duration_seconds: 7200, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 }
+];
+
+function sortTimezones(list) {
+  return [...list].sort((a, b) => {
+    if ((b.is_default || 0) !== (a.is_default || 0)) return (b.is_default || 0) - (a.is_default || 0);
+    if ((b.is_pinned || 0) !== (a.is_pinned || 0)) return (b.is_pinned || 0) - (a.is_pinned || 0);
+    if ((a.sort_order || 0) !== (b.sort_order || 0)) return (a.sort_order || 0) - (b.sort_order || 0);
+    return (a.id || 0) - (b.id || 0);
+  });
+}
+
+async function tryApi(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
     headers: {
       'Content-Type': 'application/json',
@@ -9,77 +58,276 @@ async function request(path, options = {}) {
     ...options
   });
 
-  if (!res.ok) {
-    let errMessage = `Request failed (${res.status})`;
-    try {
-      const errBody = await res.json();
-      if (errBody?.error) errMessage = errBody.error;
-    } catch {
-      // ignore json parse error
-    }
-    throw new Error(errMessage);
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error('API_UNAVAILABLE');
   }
 
-  return res.json();
+  const data = await res.json();
+  if (!res.ok) {
+    const err = new Error(data?.error || `Request failed (${res.status})`);
+    err.isValidationError = res.status >= 400 && res.status < 500 && res.status !== 404;
+    throw err;
+  }
+  return data;
+}
+
+async function withFallback(apiFn, localFn) {
+  try {
+    return await apiFn();
+  } catch (err) {
+    if (err?.isValidationError) throw err;
+    return localFn();
+  }
 }
 
 export const api = {
   // Settings
-  getSettings: () => request('/settings'),
-  updateSettings: (patch) =>
-    request('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
+  getSettings: () =>
+    withFallback(
+      () => tryApi('/settings'),
+      () => ({ ...DEFAULT_SETTINGS, ...readLocal('settings', {}) })
+    ),
 
-  // World Clocks / Timezones CRUD
-  getTimezones: () => request('/timezones'),
+  updateSettings: (patch) =>
+    withFallback(
+      () => tryApi('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
+      () => {
+        const cur = { ...DEFAULT_SETTINGS, ...readLocal('settings', {}) };
+        for (const [k, v] of Object.entries(patch || {})) {
+          if (v !== undefined && v !== null) cur[k] = String(v);
+        }
+        if (patch?.default_timezone === 'local') {
+          const tzs = readLocal('timezones', []).map((t) => ({ ...t, is_default: 0 }));
+          writeLocal('timezones', tzs);
+        }
+        return writeLocal('settings', cur);
+      }
+    ),
+
+  // Timezones CRUD
+  getTimezones: () =>
+    withFallback(
+      () => tryApi('/timezones'),
+      () => sortTimezones(readLocal('timezones', []))
+    ),
+
   createTimezone: (payload) =>
-    request('/timezones', { method: 'POST', body: JSON.stringify(payload) }),
+    withFallback(
+      () => tryApi('/timezones', { method: 'POST', body: JSON.stringify(payload) }),
+      () => {
+        let list = readLocal('timezones', []);
+        const id = nextId(list);
+        const isDef = payload.is_default ? 1 : 0;
+        if (isDef) {
+          list = list.map((t) => ({ ...t, is_default: 0 }));
+          const curSet = { ...DEFAULT_SETTINGS, ...readLocal('settings', {}) };
+          writeLocal('settings', { ...curSet, default_timezone: String(id) });
+        }
+        const created = {
+          id,
+          label: String(payload.label || 'Zone').trim(),
+          city: String(payload.city || payload.label || 'Zone').trim(),
+          iana_zone: String(payload.iana_zone || 'UTC').trim(),
+          notes: String(payload.notes || '').trim(),
+          is_pinned: payload.is_pinned ? 1 : 0,
+          is_default: isDef,
+          sort_order: list.length + 1
+        };
+        list.push(created);
+        writeLocal('timezones', list);
+        return created;
+      }
+    ),
+
   updateTimezone: (id, payload) =>
-    request(`/timezones/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    withFallback(
+      () => tryApi(`/timezones/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+      () => {
+        const numId = Number(id);
+        let list = readLocal('timezones', []);
+        if (payload.is_default) {
+          list = list.map((t) => ({ ...t, is_default: t.id === numId ? 1 : 0 }));
+          const curSet = { ...DEFAULT_SETTINGS, ...readLocal('settings', {}) };
+          writeLocal('settings', { ...curSet, default_timezone: String(numId) });
+        }
+        let updatedItem = null;
+        list = list.map((t) => {
+          if (t.id !== numId) return t;
+          updatedItem = {
+            ...t,
+            label: payload.label !== undefined ? String(payload.label).trim() : t.label,
+            city: payload.city !== undefined ? String(payload.city).trim() : t.city,
+            iana_zone: payload.iana_zone !== undefined ? String(payload.iana_zone).trim() : t.iana_zone,
+            is_pinned: payload.is_pinned !== undefined ? (payload.is_pinned ? 1 : 0) : t.is_pinned,
+            is_default: payload.is_default !== undefined ? (payload.is_default ? 1 : 0) : t.is_default
+          };
+          return updatedItem;
+        });
+        writeLocal('timezones', list);
+        return updatedItem;
+      }
+    ),
+
   deleteTimezone: (id) =>
-    request(`/timezones/${id}`, { method: 'DELETE' }),
+    withFallback(
+      () => tryApi(`/timezones/${id}`, { method: 'DELETE' }),
+      () => {
+        const numId = Number(id);
+        const list = readLocal('timezones', []);
+        const target = list.find((t) => t.id === numId);
+        const next = list.filter((t) => t.id !== numId);
+        writeLocal('timezones', next);
+        if (target?.is_default) {
+          const curSet = { ...DEFAULT_SETTINGS, ...readLocal('settings', {}) };
+          writeLocal('settings', { ...curSet, default_timezone: 'local' });
+        }
+        return { deleted: true, id: numId };
+      }
+    ),
 
   // Timer Presets CRUD
   getPresets: (mode) =>
-    request(mode ? `/presets?mode=${encodeURIComponent(mode)}` : '/presets'),
+    withFallback(
+      () => tryApi(mode ? `/presets?mode=${encodeURIComponent(mode)}` : '/presets'),
+      () => {
+        const all = readLocal('presets', DEFAULT_PRESETS);
+        return mode ? all.filter((p) => p.mode === mode) : all;
+      }
+    ),
+
   createPreset: (payload) =>
-    request('/presets', { method: 'POST', body: JSON.stringify(payload) }),
+    withFallback(
+      () => tryApi('/presets', { method: 'POST', body: JSON.stringify(payload) }),
+      () => {
+        const list = readLocal('presets', DEFAULT_PRESETS);
+        const created = { id: nextId(list), ...payload };
+        list.push(created);
+        writeLocal('presets', list);
+        return created;
+      }
+    ),
+
   updatePreset: (id, payload) =>
-    request(`/presets/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    withFallback(
+      () => tryApi(`/presets/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+      () => {
+        const numId = Number(id);
+        let updated = null;
+        const list = readLocal('presets', DEFAULT_PRESETS).map((p) => {
+          if (p.id !== numId) return p;
+          updated = { ...p, ...payload };
+          return updated;
+        });
+        writeLocal('presets', list);
+        return updated;
+      }
+    ),
+
   deletePreset: (id) =>
-    request(`/presets/${id}`, { method: 'DELETE' }),
+    withFallback(
+      () => tryApi(`/presets/${id}`, { method: 'DELETE' }),
+      () => {
+        const numId = Number(id);
+        const list = readLocal('presets', DEFAULT_PRESETS).filter((p) => p.id !== numId);
+        writeLocal('presets', list);
+        return { deleted: true, id: numId };
+      }
+    ),
 
   // Timed Todos CRUD
-  getTodos: () => request('/todos'),
+  getTodos: () =>
+    withFallback(
+      () => tryApi('/todos'),
+      () => readLocal('todos', [])
+    ),
+
   createTodo: (payload) =>
-    request('/todos', { method: 'POST', body: JSON.stringify(payload) }),
+    withFallback(
+      () => tryApi('/todos', { method: 'POST', body: JSON.stringify(payload) }),
+      () => {
+        const list = readLocal('todos', []);
+        const alloc = Math.max(60, Number(payload.allocated_seconds) || 1800);
+        const created = {
+          id: nextId(list),
+          title: String(payload.title || 'Task').trim(),
+          notes: String(payload.notes || '').trim(),
+          allocated_seconds: alloc,
+          remaining_seconds: alloc,
+          status: 'pending',
+          priority: payload.priority || 'medium',
+          sort_order: list.length + 1
+        };
+        list.push(created);
+        writeLocal('todos', list);
+        return created;
+      }
+    ),
+
   updateTodo: (id, payload) =>
-    request(`/todos/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    withFallback(
+      () => tryApi(`/todos/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+      () => {
+        const numId = Number(id);
+        let updated = null;
+        const list = readLocal('todos', []).map((t) => {
+          if (payload.exclusiveActive && payload.status === 'active' && t.id !== numId && t.status === 'active') {
+            return { ...t, status: 'paused' };
+          }
+          if (t.id !== numId) return t;
+          updated = { ...t, ...payload };
+          delete updated.exclusiveActive;
+          return updated;
+        });
+        writeLocal('todos', list);
+        return updated;
+      }
+    ),
+
   resetTodo: (id) =>
-    request(`/todos/${id}/reset`, { method: 'POST' }),
+    withFallback(
+      () => tryApi(`/todos/${id}/reset`, { method: 'POST' }),
+      () => {
+        const numId = Number(id);
+        let resetItem = null;
+        const list = readLocal('todos', []).map((t) => {
+          if (t.id !== numId) return t;
+          resetItem = { ...t, remaining_seconds: t.allocated_seconds, status: 'pending' };
+          return resetItem;
+        });
+        writeLocal('todos', list);
+        return resetItem;
+      }
+    ),
+
   resetAllTodos: () =>
-    request('/todos/reset-all', { method: 'POST' }),
-  reorderTodos: (orderedIds) =>
-    request('/todos/reorder', { method: 'PATCH', body: JSON.stringify({ orderedIds }) }),
+    withFallback(
+      () => tryApi('/todos/reset-all', { method: 'POST' }),
+      () => {
+        const list = readLocal('todos', []).map((t) => ({
+          ...t,
+          remaining_seconds: t.allocated_seconds,
+          status: 'pending'
+        }));
+        return writeLocal('todos', list);
+      }
+    ),
+
   deleteTodo: (id) =>
-    request(`/todos/${id}`, { method: 'DELETE' }),
-  clearCompletedTodos: () =>
-    request('/todos?completedOnly=true', { method: 'DELETE' }),
+    withFallback(
+      () => tryApi(`/todos/${id}`, { method: 'DELETE' }),
+      () => {
+        const numId = Number(id);
+        const list = readLocal('todos', []).filter((t) => t.id !== numId);
+        writeLocal('todos', list);
+        return { deleted: true, id: numId };
+      }
+    ),
 
-  // Ambient Sound Mixes CRUD
-  getSoundMixes: () => request('/sound-mixes'),
-  createSoundMix: (payload) =>
-    request('/sound-mixes', { method: 'POST', body: JSON.stringify(payload) }),
-  updateSoundMix: (id, payload) =>
-    request(`/sound-mixes/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
-  deleteSoundMix: (id) =>
-    request(`/sound-mixes/${id}`, { method: 'DELETE' }),
-
-  // Focus Sessions Log CRUD
-  getSessions: () => request('/sessions'),
+  // Sessions
   createSession: (payload) =>
-    request('/sessions', { method: 'POST', body: JSON.stringify(payload) }),
-  updateSession: (id, payload) =>
-    request(`/sessions/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
-  deleteSession: (id) =>
-    request(`/sessions/${id}`, { method: 'DELETE' })
+    withFallback(
+      () => tryApi('/sessions', { method: 'POST', body: JSON.stringify(payload) }),
+      () => payload
+    )
 };

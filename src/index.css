@@ -88,6 +88,7 @@ button {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background: var(--bg);
   display: flex;
   align-items: center;
@@ -128,6 +129,10 @@ button {
 .floating-topbar.visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+.mobile-topbar {
+  display: none;
 }
 
 .floating-bottombar {
@@ -251,20 +256,91 @@ button {
 }
 
 /* ==========================================
-   HERO 3D SPLIT-FLAP CLOCK
+   HERO 3D SPLIT-FLAP CLOCK & DIVIDED SPLIT VIEW
    ========================================== */
 .flip-clock-stage {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 14px;
   user-select: none;
+}
+
+.flip-zone-caption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.split-clock-canvas {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  align-items: center;
+}
+
+.split-pane {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+}
+
+.split-divider {
+  width: 1px;
+  height: 62vh;
+  background: var(--btn-outline);
+  opacity: 0.7;
+}
+
+.split-pane .flip-clock-row {
+  gap: clamp(6px, 0.95vw, 14px);
+}
+
+.split-pane .flip-pair {
+  gap: clamp(4px, 0.5vw, 8px);
+}
+
+.split-pane .flip-card {
+  width: clamp(34px, min(5.7vw, 24dvh), 88px);
+  height: clamp(52px, min(8.7vw, 36dvh), 134px);
+  font-size: clamp(32px, min(5.4vw, 24dvh), 88px);
+  border-radius: clamp(6px, 0.8vw, 12px);
+}
+
+.split-pane .flip-card-meridiem {
+  top: 5px;
+  left: 6px;
+  font-size: clamp(7px, 0.75vw, 10px);
+}
+
+.split-pane .flip-colon {
+  gap: clamp(10px, 1.5vw, 22px);
+}
+
+.split-pane .flip-colon span {
+  width: clamp(4px, 0.45vw, 7px);
+  height: clamp(4px, 0.45vw, 7px);
 }
 
 .flip-clock-row {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: clamp(10px, 1.8vw, 24px);
+}
+
+.flip-clock-row.is-vertical {
+  flex-direction: column !important;
 }
 
 .flip-pair {
@@ -274,9 +350,9 @@ button {
 
 .flip-card {
   position: relative;
-  width: clamp(54px, 11vw, 142px);
-  height: clamp(82px, 16.5vw, 214px);
-  font-size: clamp(52px, 10.6vw, 144px);
+  width: clamp(46px, min(11vw, 33dvh), 142px);
+  height: clamp(68px, min(16.5vw, 50dvh), 214px);
+  font-size: clamp(44px, min(10.6vw, 34dvh), 144px);
   border-radius: clamp(8px, 1.2vw, 16px);
   background: #070709;
   perspective: 900px;
@@ -420,6 +496,8 @@ button {
   top: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: 14px;
@@ -725,19 +803,211 @@ button {
   border: none;
 }
 
-@media (max-width: 600px) {
+.empty-mini {
+  padding: 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* ==========================================
+   PORTRAIT MODE (PHONE HELD IN PORTRAIT):
+   VERTICAL STACKED NUMBERS (01 / 24) + TOP-RIGHT 3-DASH MENU
+   ========================================== */
+.pure-screen.is-portrait .floating-topbar {
+  display: none !important;
+}
+
+.pure-screen.is-portrait .mobile-topbar {
+  display: block;
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.pure-screen.is-portrait .mobile-topbar.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mobile-menu-anchor {
+  position: relative;
+}
+
+.mobile-burger-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 11px;
+}
+
+.mobile-drawer {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(336px, calc(100vw - 32px));
+  max-height: calc(100dvh - 86px);
+  overflow-y: auto;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 15px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.94);
+  z-index: 60;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.mobile-drawer .minimal-input {
+  font-size: 16px;
+  padding: 6px 9px;
+}
+
+.mobile-drawer .minimal-input--num {
+  flex: 0 0 46px;
+  width: 46px;
+  padding: 6px 3px;
+}
+
+.mobile-drawer .outline-chip {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.mobile-drawer .dropdown-item {
+  padding: 9px 10px;
+  font-size: 13px;
+}
+
+.mobile-drawer .mini-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+/* Force Vertical Stack (01 above 24) in Portrait */
+.pure-screen.is-portrait .flip-clock-row,
+.flip-clock-stage--vertical .flip-clock-row {
+  flex-direction: column !important;
+  gap: clamp(12px, 2.2dvh, 22px);
+}
+
+.pure-screen.is-portrait .flip-colon,
+.flip-clock-stage--vertical .flip-colon {
+  display: none !important;
+}
+
+.pure-screen.is-portrait .flip-pair {
+  gap: clamp(8px, 2.5vw, 14px);
+}
+
+/* 2-row vertical stack (Hours over Minutes) */
+.pure-screen.is-portrait .flip-clock-stage--rows-2 .flip-card {
+  width: min(38vw, 29dvh, 178px);
+  height: min(49vw, 34dvh, 228px);
+  font-size: min(30vw, 22.5dvh, 162px);
+  border-radius: 16px;
+}
+
+/* 3-row vertical stack (Hours over Minutes over Seconds) */
+.pure-screen.is-portrait .flip-clock-stage--rows-3 .flip-card {
+  width: min(34vw, 20.5dvh, 152px);
+  height: min(43vw, 23.5dvh, 176px);
+  font-size: min(25.5vw, 16dvh, 126px);
+  border-radius: 14px;
+}
+
+.pure-screen.is-portrait .flip-card-meridiem {
+  top: 8px;
+  left: 10px;
+  font-size: 11px;
+}
+
+/* Divided 2-Timezone Split Screen in Portrait (Top 50% / Bottom 50%, each vertically stacked) */
+.pure-screen.is-portrait .split-clock-canvas {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr 1px 1fr;
+}
+
+.pure-screen.is-portrait .split-divider {
+  width: 68vw;
+  height: 1px;
+  justify-self: center;
+}
+
+.pure-screen.is-portrait .split-pane {
+  padding: 4px 14px;
+}
+
+.pure-screen.is-portrait .split-pane .flip-clock-stage {
+  gap: 6px;
+}
+
+.pure-screen.is-portrait .split-pane .flip-zone-caption {
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+.pure-screen.is-portrait .split-pane .flip-clock-row {
+  flex-direction: column !important;
+  gap: 6px;
+}
+
+.pure-screen.is-portrait .split-pane .flip-pair {
+  gap: 7px;
+}
+
+.pure-screen.is-portrait .split-pane .flip-clock-stage--rows-2 .flip-card {
+  width: min(26vw, 14dvh, 114px);
+  height: min(31vw, 16dvh, 122px);
+  font-size: min(18vw, 11dvh, 84px);
+  border-radius: 11px;
+}
+
+.pure-screen.is-portrait .split-pane .flip-clock-stage--rows-3 .flip-card {
+  width: min(22vw, 9.5dvh, 92px);
+  height: min(25vw, 11dvh, 84px);
+  font-size: min(14.5vw, 7.4dvh, 58px);
+  border-radius: 9px;
+}
+
+.pure-screen.is-portrait .floating-bottombar {
+  bottom: max(20px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+/* ==========================================
+   PHONE HELD IN LANDSCAPE: DESKTOP HORIZONTAL LAYOUT
+   ========================================== */
+.pure-screen.is-landscape .flip-clock-row {
+  flex-direction: row !important;
+}
+
+.pure-screen.is-landscape .mobile-topbar {
+  display: none !important;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
   .floating-topbar {
-    top: 16px;
-    gap: 6px;
+    top: max(12px, env(safe-area-inset-top));
+    gap: 8px;
+  }
+  .floating-bottombar {
+    bottom: max(12px, env(safe-area-inset-bottom));
   }
   .outline-btn {
-    padding: 6px 10px;
-    font-size: 11px;
-  }
-  .dropdown-panel {
-    position: fixed;
-    top: 58px;
-    left: 50%;
-    transform: translateX(-50%);
+    padding: 5px 11px;
+    font-size: 11.5px;
   }
 }

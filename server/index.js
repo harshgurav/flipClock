@@ -63,6 +63,9 @@ app.put('/api/settings', (req, res) => {
   for (const [key, val] of Object.entries(updates)) {
     if (typeof key === 'string' && val !== undefined && val !== null) {
       upsert.run(key, String(val));
+      if (key === 'default_timezone' && String(val) === 'local') {
+        db.prepare('UPDATE timezones SET is_default = 0').run();
+      }
     }
   }
   const rows = normalizeRows(db.prepare('SELECT key, value FROM settings').all());
@@ -78,13 +81,13 @@ app.put('/api/settings', (req, res) => {
 // ==========================================
 app.get('/api/timezones', (_req, res) => {
   const rows = normalizeRows(
-    db.prepare('SELECT * FROM timezones ORDER BY is_pinned DESC, sort_order ASC, id ASC').all()
+    db.prepare('SELECT * FROM timezones ORDER BY is_default DESC, is_pinned DESC, sort_order ASC, id ASC').all()
   );
   res.json(rows);
 });
 
 app.post('/api/timezones', (req, res) => {
-  const { label, city, iana_zone, notes = '', is_pinned = 0 } = req.body || {};
+  const { label, city, iana_zone, notes = '', is_pinned = 0, is_default = 0 } = req.body || {};
   if (!label || !iana_zone) {
     return res.status(400).json({ error: 'Label and IANA timezone are required.' });
   }
@@ -96,15 +99,35 @@ app.post('/api/timezones', (req, res) => {
   );
   const nextOrder = (maxOrderRow?.max_order || 0) + 1;
 
+  if (is_default) {
+    db.prepare('UPDATE timezones SET is_default = 0').run();
+  }
+
   const info = db
     .prepare(
-      `INSERT INTO timezones (label, city, iana_zone, notes, is_pinned, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO timezones (label, city, iana_zone, notes, is_pinned, is_default, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(label.trim(), (city || label).trim(), iana_zone.trim(), notes.trim(), is_pinned ? 1 : 0, nextOrder);
+    .run(
+      label.trim(),
+      (city || label).trim(),
+      iana_zone.trim(),
+      notes.trim(),
+      is_pinned ? 1 : 0,
+      is_default ? 1 : 0,
+      nextOrder
+    );
+
+  const newId = Number(info.lastInsertRowid);
+  if (is_default) {
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('default_timezone', ?, datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+    ).run(String(newId));
+  }
 
   const created = normalizeRow(
-    db.prepare('SELECT * FROM timezones WHERE id = ?').get(Number(info.lastInsertRowid))
+    db.prepare('SELECT * FROM timezones WHERE id = ?').get(newId)
   );
   res.status(201).json(created);
 });
@@ -121,17 +144,31 @@ app.put('/api/timezones/:id', (req, res) => {
   const iana_zone = req.body.iana_zone !== undefined ? String(req.body.iana_zone).trim() : existing.iana_zone;
   const notes = req.body.notes !== undefined ? String(req.body.notes).trim() : existing.notes;
   const is_pinned = req.body.is_pinned !== undefined ? (req.body.is_pinned ? 1 : 0) : existing.is_pinned;
+  const is_default = req.body.is_default !== undefined ? (req.body.is_default ? 1 : 0) : existing.is_default;
   const sort_order = req.body.sort_order !== undefined ? Number(req.body.sort_order) : existing.sort_order;
 
   if (!label || !isValidTimeZone(iana_zone)) {
     return res.status(400).json({ error: 'Valid label and IANA timezone are required.' });
   }
 
+  if (req.body.is_default) {
+    db.prepare('UPDATE timezones SET is_default = 0 WHERE id != ?').run(id);
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('default_timezone', ?, datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+    ).run(String(id));
+  } else if (req.body.is_default === 0 && existing.is_default) {
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('default_timezone', 'local', datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = 'local', updated_at = datetime('now')`
+    ).run();
+  }
+
   db.prepare(
     `UPDATE timezones
-     SET label = ?, city = ?, iana_zone = ?, notes = ?, is_pinned = ?, sort_order = ?
+     SET label = ?, city = ?, iana_zone = ?, notes = ?, is_pinned = ?, is_default = ?, sort_order = ?
      WHERE id = ?`
-  ).run(label, city, iana_zone, notes, is_pinned, sort_order, id);
+  ).run(label, city, iana_zone, notes, is_pinned, is_default, sort_order, id);
 
   const updated = normalizeRow(db.prepare('SELECT * FROM timezones WHERE id = ?').get(id));
   res.json(updated);
@@ -139,9 +176,16 @@ app.put('/api/timezones/:id', (req, res) => {
 
 app.delete('/api/timezones/:id', (req, res) => {
   const id = Number(req.params.id);
-  const info = db.prepare('DELETE FROM timezones WHERE id = ?').run(id);
-  if (Number(info.changes) === 0) {
+  const existing = normalizeRow(db.prepare('SELECT * FROM timezones WHERE id = ?').get(id));
+  if (!existing) {
     return res.status(404).json({ error: 'Timezone not found.' });
+  }
+  db.prepare('DELETE FROM timezones WHERE id = ?').run(id);
+  if (existing.is_default) {
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('default_timezone', 'local', datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = 'local', updated_at = datetime('now')`
+    ).run();
   }
   res.json({ deleted: true, id });
 });

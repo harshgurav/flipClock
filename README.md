@@ -5,7 +5,9 @@ An ultra-minimalist fullscreen black split-flap clock, Pomodoro, and long-sessio
 ## Design & Interaction
 
 - **Pure Clock Canvas**: Only the 3D split-flap clock sits on the screen — zero page clutter or unnecessary text.
-- **Idle Auto-Hide**: When your cursor stops moving, all buttons and menus fade out completely (`cursor: none`) so only the clock remains visible.
+- **Mobile Vertical Stacked Layout (`01` / `24`)**: On mobile screens (`<= 768px`), flip pairs stack vertically (`Hours` above `Minutes` above `Seconds`), and all settings & CRUD options consolidate into a single subtle **top-right 3-dash (`☰`) menu**.
+- **2-Timezone Split Screen & Default Timezone**: Adding more than one timezone automatically divides the screen `50% / 50%` to show two live flip clocks, with one-click **`★` Default** timezone persistence.
+- **Idle Auto-Hide**: When your cursor/touch stops moving, all buttons and menus fade out completely (`cursor: none`) so only the clock remains visible.
 - **Subtle Outline Controls → Fill on Hover**: Moving the cursor reveals subtle outline buttons at the top (`Clock / Pomodoro / Timer`, `Zones`, `Audio`, `Night`) that fill solidly with color on hover.
 - **Red Night Mode**: One-click `Night` mode switches digits, cards, and UI accents to low-glare crimson red on pitch black.
 - **Dropdown-Driven Actions**:
