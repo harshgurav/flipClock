@@ -710,13 +710,15 @@ export default function App() {
   const timerParts = splitSeconds(timerRemaining);
   const timerShowHours = mode === 'long_timer' || timerTotal >= 3600 || timerParts.hours > 0;
 
+  const hasRightQueue = mode === 'long_timer' && todos.length > 0;
+
   return (
     <div
       className={`pure-screen ${nightMode ? 'night-mode' : ''} ${
         isPortrait ? 'is-portrait' : 'is-landscape'
-      } ${openMenu === 'timer' && !isPortrait ? 'menu-open-timer' : ''} ${
-        !uiVisible ? 'cursor-idle' : ''
-      }`}
+      } ${hasRightQueue ? 'has-right-queue' : ''} ${
+        openMenu === 'timer' && !isPortrait ? 'menu-open-timer' : ''
+      } ${!uiVisible ? 'cursor-idle' : ''}`}
     >
       {/* Top Subtle Outline Controls — Only visible when cursor moves */}
       <nav ref={navRef} className={`floating-topbar ${uiVisible ? 'visible' : ''}`}>
@@ -881,28 +883,15 @@ export default function App() {
       ) : (
         <main className="center-clock-canvas">
           {isTimerMode ? (
-            <div className="timer-and-queue-stack">
-              <FlipClockFace
-                hoursStr={timerParts.hoursStr}
-                minutesStr={timerParts.minutesStr}
-                secondsStr={timerParts.secondsStr}
-                showHours={timerShowHours}
-                showSeconds={true}
-                ampm=""
-                vertical={isPortrait}
-              />
-
-              {mode === 'long_timer' && todos.length > 0 && (
-                <TaskQueueStrip
-                  todos={todos}
-                  uiVisible={uiVisible}
-                  onToggleQueueItem={handleToggleTodoPlay}
-                  onCompleteTodo={handleCompleteTodo}
-                  onResetTodo={handleResetTodo}
-                  onDeleteTodo={handleDeleteTodo}
-                />
-              )}
-            </div>
+            <FlipClockFace
+              hoursStr={timerParts.hoursStr}
+              minutesStr={timerParts.minutesStr}
+              secondsStr={timerParts.secondsStr}
+              showHours={timerShowHours}
+              showSeconds={true}
+              ampm=""
+              vertical={isPortrait}
+            />
           ) : (
             (() => {
               const d = buildClockDigits(singleActiveZone.iana_zone);
@@ -921,6 +910,18 @@ export default function App() {
             })()
           )}
         </main>
+      )}
+
+      {/* Right-Most Side Visible Queue */}
+      {hasRightQueue && (
+        <TaskQueueStrip
+          todos={todos}
+          uiVisible={uiVisible}
+          onToggleQueueItem={handleToggleTodoPlay}
+          onCompleteTodo={handleCompleteTodo}
+          onResetTodo={handleResetTodo}
+          onDeleteTodo={handleDeleteTodo}
+        />
       )}
 
       {/* Subtle Bottom Action Bar — Main Timer Separate Controls */}

@@ -13,8 +13,8 @@ export default function TaskQueueStrip({
   if (!todos || todos.length === 0) return null;
 
   return (
-    <div className="visible-queue-wrap" aria-label="Task Queue">
-      <div className="visible-queue-list">
+    <aside className="right-queue-rail" aria-label="Task Queue">
+      <div className="right-queue-list">
         {todos.map((todo) => {
           const isActive = todo.status === 'active';
           const isDone = todo.status === 'completed';
@@ -52,54 +52,54 @@ export default function TaskQueueStrip({
                   : 'Click to start this queue timer (pauses other queue timers)'
               }
             >
-              {/* Complete toggle */}
-              <button
-                type="button"
-                className={`queue-check ${isDone ? 'checked' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCompleteTodo(todo);
-                }}
-                title={isDone ? 'Mark unfinished' : 'Mark done'}
-              >
-                {isDone && <Check size={10} />}
-              </button>
-
-              {/* Active pulse dot when ticking */}
-              {isActive && <span className="queue-live-dot" aria-hidden="true" />}
-
-              {/* Task Title & Smaller Countdown */}
-              <span className="queue-card__title">{todo.title}</span>
-              <span className="queue-card__time">
-                {formatCountdown(todo.remaining_seconds, todo.allocated_seconds >= 3600)}
-              </span>
-
-              {/* Subtle Hover Actions (only shown when cursor moves) */}
-              {uiVisible && (
-                <div
-                  className="queue-card__actions"
-                  onClick={(e) => e.stopPropagation()}
+              <div className="queue-card__left">
+                <button
+                  type="button"
+                  className={`queue-check ${isDone ? 'checked' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCompleteTodo(todo);
+                  }}
+                  title={isDone ? 'Mark unfinished' : 'Mark done'}
                 >
-                  <button
-                    type="button"
-                    className="queue-micro-btn"
-                    onClick={() => onResetTodo(todo.id)}
-                    title="Reset task timer"
-                  >
-                    <RotateCcw size={11} />
-                  </button>
-                  <button
-                    type="button"
-                    className="queue-micro-btn"
-                    onClick={() => onDeleteTodo(todo.id)}
-                    title="Remove from queue"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              )}
+                  {isDone && <Check size={10} />}
+                </button>
 
-              {/* Subtle bottom progress bar */}
+                {isActive && <span className="queue-live-dot" aria-hidden="true" />}
+
+                <span className="queue-card__title">{todo.title}</span>
+              </div>
+
+              <div className="queue-card__right">
+                <span className="queue-card__time">
+                  {formatCountdown(todo.remaining_seconds, todo.allocated_seconds >= 3600)}
+                </span>
+
+                {uiVisible && (
+                  <div
+                    className="queue-card__actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="queue-micro-btn"
+                      onClick={() => onResetTodo(todo.id)}
+                      title="Reset task timer"
+                    >
+                      <RotateCcw size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      className="queue-micro-btn"
+                      onClick={() => onDeleteTodo(todo.id)}
+                      title="Remove from queue"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="queue-card__progress">
                 <div
                   className="queue-card__progress-fill"
@@ -110,6 +110,6 @@ export default function TaskQueueStrip({
           );
         })}
       </div>
-    </div>
+    </aside>
   );
 }
