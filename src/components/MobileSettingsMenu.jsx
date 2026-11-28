@@ -97,14 +97,11 @@ export default function MobileSettingsMenu({
   const [presetH, setPresetH] = useState(0);
   const [presetM, setPresetM] = useState(25);
 
-  // Timed Todo CRUD state
+  // Queue Adder state
+  const [showQueueAdder, setShowQueueAdder] = useState(false);
   const [todoTitle, setTodoTitle] = useState('');
-  const [todoH, setTodoH] = useState(0);
-  const [todoM, setTodoM] = useState(45);
-  const [editingTodoId, setEditingTodoId] = useState(null);
-  const [editTodoTitle, setEditTodoTitle] = useState('');
-  const [editTodoH, setEditTodoH] = useState(0);
-  const [editTodoM, setEditTodoM] = useState(30);
+  const [todoH, setTodoH] = useState(1);
+  const [todoM, setTodoM] = useState(0);
 
   // Simplified Timezone search state
   const catalog = useMemo(() => getSearchableTimezones(), []);
@@ -190,31 +187,6 @@ export default function MobileSettingsMenu({
       priority: 'medium'
     });
     setTodoTitle('');
-  }
-
-  function startEditTodo(t) {
-    setEditingTodoId(t.id);
-    setEditTodoTitle(t.title);
-    setEditTodoH(Math.floor(t.allocated_seconds / 3600));
-    setEditTodoM(Math.floor((t.allocated_seconds % 3600) / 60));
-  }
-
-  async function submitEditTodo(e, todo) {
-    e.preventDefault();
-    if (!editTodoTitle.trim()) return;
-    const newAlloc = Math.max(60, Number(editTodoH) * 3600 + Number(editTodoM) * 60);
-    const delta = newAlloc - todo.allocated_seconds;
-    const nextRem =
-      todo.status === 'pending'
-        ? newAlloc
-        : Math.max(0, Math.min(newAlloc, todo.remaining_seconds + delta));
-
-    await onUpdateTodo(todo.id, {
-      title: editTodoTitle.trim(),
-      allocated_seconds: newAlloc,
-      remaining_seconds: nextRem
-    });
-    setEditingTodoId(null);
   }
 
   async function handleQuickAddZone(item) {
@@ -637,168 +609,80 @@ export default function MobileSettingsMenu({
                 </>
               )}
 
-              {/* Timed Todos when Long Timer is active */}
+              {/* Add to Queue when Long Timer is active */}
               {mode === 'long_timer' && (
                 <>
                   <div className="dropdown-divider" />
-                  <div className="subsection-bar">
-                    <span className="micro-label">Timed Todos</span>
-                    <div className="subsection-bar__right">
+                  {!showQueueAdder ? (
+                    <div className="queue-trigger-row">
                       <button
                         type="button"
-                        className={`outline-chip outline-chip--xs ${autoAdvance ? 'selected' : ''}`}
-                        onClick={onToggleAutoAdvance}
+                        className="outline-btn outline-btn--full"
+                        onClick={() => setShowQueueAdder(true)}
                       >
-                        Auto
+                        <Plus size={13} />
+                        <span>Add to Queue</span>
                       </button>
+
                       {todos.length > 0 && (
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={onResetAllTodos}
-                        >
-                          <RotateCcw size={11} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <form className="compact-form__row" onSubmit={submitNewTodo}>
-                    <input
-                      type="text"
-                      placeholder="Add task..."
-                      value={todoTitle}
-                      onChange={(e) => setTodoTitle(e.target.value)}
-                      className="minimal-input"
-                      required
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      max="12"
-                      value={todoH}
-                      onChange={(e) => setTodoH(e.target.value)}
-                      className="minimal-input minimal-input--num"
-                    />
-                    <span className="mono-dim">h</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="59"
-                      value={todoM}
-                      onChange={(e) => setTodoM(e.target.value)}
-                      className="minimal-input minimal-input--num"
-                    />
-                    <span className="mono-dim">m</span>
-                    <button type="submit" className="mini-icon-btn">
-                      <Plus size={13} />
-                    </button>
-                  </form>
-
-                  <div className="dropdown-list dropdown-list--todos">
-                    {todos.map((todo) => {
-                      const isDone = todo.status === 'completed';
-                      const isActive = todo.status === 'active';
-
-                      if (editingTodoId === todo.id) {
-                        return (
-                          <form
-                            key={todo.id}
-                            className="compact-form__row"
-                            onSubmit={(e) => submitEditTodo(e, todo)}
-                          >
-                            <input
-                              type="text"
-                              value={editTodoTitle}
-                              onChange={(e) => setEditTodoTitle(e.target.value)}
-                              className="minimal-input"
-                              required
-                            />
-                            <input
-                              type="number"
-                              min="0"
-                              max="12"
-                              value={editTodoH}
-                              onChange={(e) => setEditTodoH(e.target.value)}
-                              className="minimal-input minimal-input--num"
-                            />
-                            <input
-                              type="number"
-                              min="0"
-                              max="59"
-                              value={editTodoM}
-                              onChange={(e) => setEditTodoM(e.target.value)}
-                              className="minimal-input minimal-input--num"
-                            />
-                            <button type="submit" className="mini-icon-btn">
-                              <Check size={11} />
-                            </button>
-                            <button
-                              type="button"
-                              className="mini-icon-btn"
-                              onClick={() => setEditingTodoId(null)}
-                            >
-                              <X size={11} />
-                            </button>
-                          </form>
-                        );
-                      }
-
-                      return (
-                        <div
-                          key={todo.id}
-                          className={`todo-dropdown-row ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
-                        >
+                        <>
                           <button
                             type="button"
-                            className={`mini-check ${isDone ? 'checked' : ''}`}
-                            onClick={() => onCompleteTodo(todo)}
+                            className={`outline-chip ${autoAdvance ? 'selected' : ''}`}
+                            onClick={onToggleAutoAdvance}
                           >
-                            {isDone && <Check size={10} />}
+                            Auto
                           </button>
-
-                          <span className="todo-dropdown-title">{todo.title}</span>
-
-                          <span className="mono-dim todo-dropdown-time">
-                            {formatCountdown(todo.remaining_seconds, todo.allocated_seconds >= 3600)}
-                          </span>
-
-                          <div className="dropdown-row__actions">
-                            {!isDone && (
-                              <button
-                                type="button"
-                                className={`mini-icon-btn ${isActive ? 'active' : ''}`}
-                                onClick={() => onToggleTodoPlay(todo)}
-                              >
-                                {isActive ? <Pause size={11} /> : <Play size={11} />}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="mini-icon-btn"
-                              onClick={() => onResetTodo(todo.id)}
-                            >
-                              <RotateCcw size={11} />
-                            </button>
-                            <button
-                              type="button"
-                              className="mini-icon-btn"
-                              onClick={() => startEditTodo(todo)}
-                            >
-                              <Pencil size={11} />
-                            </button>
-                            <button
-                              type="button"
-                              className="mini-icon-btn"
-                              onClick={() => onDeleteTodo(todo.id)}
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                          <button
+                            type="button"
+                            className="mini-icon-btn"
+                            onClick={onResetAllTodos}
+                          >
+                            <RotateCcw size={12} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <form className="compact-form__row" onSubmit={submitNewTodo}>
+                      <input
+                        type="text"
+                        placeholder="Task for queue..."
+                        value={todoTitle}
+                        onChange={(e) => setTodoTitle(e.target.value)}
+                        className="minimal-input"
+                        required
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        max="12"
+                        value={todoH}
+                        onChange={(e) => setTodoH(e.target.value)}
+                        className="minimal-input minimal-input--num"
+                      />
+                      <span className="mono-dim">h</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="59"
+                        value={todoM}
+                        onChange={(e) => setTodoM(e.target.value)}
+                        className="minimal-input minimal-input--num"
+                      />
+                      <span className="mono-dim">m</span>
+                      <button type="submit" className="outline-chip selected">
+                        Add
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-icon-btn"
+                        onClick={() => setShowQueueAdder(false)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </form>
+                  )}
                 </>
               )}
             </div>

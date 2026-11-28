@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Moon, Sun, Play, Pause, RotateCcw, Star } from 'lucide-react';
 import { api } from './api/client';
 import { soundEngine } from './audio/soundEngine';
-import { formatCountdown, getWallTimeInZone, pad2, splitSeconds } from './utils/timeUtils';
+import { getWallTimeInZone, pad2, splitSeconds } from './utils/timeUtils';
 import FlipClockFace from './components/faces/FlipClockFace';
 import TimerDropdown from './components/TimerDropdown';
 import ZonesDropdown from './components/ZonesDropdown';
 import AudioDropdown from './components/AudioDropdown';
 import MobileSettingsMenu from './components/MobileSettingsMenu';
+import TaskQueueStrip from './components/TaskQueueStrip';
 
 export default function App() {
   const [nowDate, setNowDate] = useState(() => new Date());
@@ -416,40 +417,10 @@ export default function App() {
     api.updateSettings({ long_timer_seconds: String(seconds) }).catch(() => {});
   }
 
+  // Main Timer Start/Pause — completely independent from Queue Timers
   function handleToggleStartPause() {
     soundEngine.ensureContext();
-    const nextRunning = !timerRunning;
-    setTimerRunning(nextRunning);
-
-    if (mode === 'long_timer' && autoAdvanceTodos) {
-      if (nextRunning) {
-        const alreadyActive = todos.find((t) => t.status === 'active');
-        if (!alreadyActive) {
-          const candidate =
-            todos.find((t) => t.status === 'paused') ||
-            todos.find((t) => t.status === 'pending');
-          if (candidate) {
-            setTodos((prev) =>
-              prev.map((t) => (t.id === candidate.id ? { ...t, status: 'active' } : t))
-            );
-            api.updateTodo(candidate.id, { status: 'active', exclusiveActive: true }).catch(() => {});
-          }
-        }
-      } else {
-        const currentlyActive = todos.find((t) => t.status === 'active');
-        if (currentlyActive) {
-          setTodos((prev) =>
-            prev.map((t) => (t.id === currentlyActive.id ? { ...t, status: 'paused' } : t))
-          );
-          api
-            .updateTodo(currentlyActive.id, {
-              status: 'paused',
-              remaining_seconds: currentlyActive.remaining_seconds
-            })
-            .catch(() => {});
-        }
-      }
-    }
+    setTimerRunning((prev) => !prev);
   }
 
   function handleResetTimer() {
@@ -518,6 +489,9 @@ export default function App() {
     soundEngine.ensureContext();
     const makeActive = todo.status !== 'active';
     const nextStatus = makeActive ? 'active' : 'paused';
+    const prevActive = makeActive
+      ? todos.find((t) => t.id !== todo.id && t.status === 'active')
+      : null;
 
     setTodos((prev) =>
       prev.map((t) => {
@@ -526,6 +500,15 @@ export default function App() {
         return t;
       })
     );
+
+    if (prevActive) {
+      await api
+        .updateTodo(prevActive.id, {
+          status: 'paused',
+          remaining_seconds: prevActive.remaining_seconds
+        })
+        .catch(() => {});
+    }
 
     await api.updateTodo(todo.id, {
       status: nextStatus,
@@ -542,7 +525,7 @@ export default function App() {
     if (markingDone) soundEngine.playChime('task');
 
     let nextCandidate = null;
-    if (markingDone && todo.status === 'active' && autoAdvanceTodos && timerRunning) {
+    if (markingDone && todo.status === 'active' && autoAdvanceTodos) {
       nextCandidate = todos.find(
         (t) => t.id !== todo.id && (t.status === 'pending' || t.status === 'paused')
       );
@@ -717,11 +700,6 @@ export default function App() {
   // Single-clock active zone
   const singleActiveZone = useMemo(() => resolveZone(activeZoneKey), [resolveZone, activeZoneKey]);
 
-  const activeTodo = useMemo(
-    () => todos.find((t) => t.status === 'active') || todos.find((t) => t.status === 'paused') || null,
-    [todos]
-  );
-
   const uiVisible = cursorActive || openMenu !== null;
 
   // Check if currently selected zone can be offered "Make Default" quick button
@@ -736,7 +714,9 @@ export default function App() {
     <div
       className={`pure-screen ${nightMode ? 'night-mode' : ''} ${
         isPortrait ? 'is-portrait' : 'is-landscape'
-      } ${!uiVisible ? 'cursor-idle' : ''}`}
+      } ${openMenu === 'timer' && !isPortrait ? 'menu-open-timer' : ''} ${
+        !uiVisible ? 'cursor-idle' : ''
+      }`}
     >
       {/* Top Subtle Outline Controls — Only visible when cursor moves */}
       <nav ref={navRef} className={`floating-topbar ${uiVisible ? 'visible' : ''}`}>
@@ -759,15 +739,10 @@ export default function App() {
           onCreatePreset={handleCreatePreset}
           onUpdatePreset={handleUpdatePreset}
           onDeletePreset={handleDeletePreset}
-          todos={todos}
+          todosCount={todos.length}
           autoAdvance={autoAdvanceTodos}
           onToggleAutoAdvance={handleToggleAutoAdvance}
           onCreateTodo={handleCreateTodo}
-          onUpdateTodo={handleUpdateTodo}
-          onDeleteTodo={handleDeleteTodo}
-          onToggleTodoPlay={handleToggleTodoPlay}
-          onCompleteTodo={handleCompleteTodo}
-          onResetTodo={handleResetTodo}
           onResetAllTodos={handleResetAllTodos}
         />
 
@@ -906,15 +881,28 @@ export default function App() {
       ) : (
         <main className="center-clock-canvas">
           {isTimerMode ? (
-            <FlipClockFace
-              hoursStr={timerParts.hoursStr}
-              minutesStr={timerParts.minutesStr}
-              secondsStr={timerParts.secondsStr}
-              showHours={timerShowHours}
-              showSeconds={true}
-              ampm=""
-              vertical={isPortrait}
-            />
+            <div className="timer-and-queue-stack">
+              <FlipClockFace
+                hoursStr={timerParts.hoursStr}
+                minutesStr={timerParts.minutesStr}
+                secondsStr={timerParts.secondsStr}
+                showHours={timerShowHours}
+                showSeconds={true}
+                ampm=""
+                vertical={isPortrait}
+              />
+
+              {mode === 'long_timer' && todos.length > 0 && (
+                <TaskQueueStrip
+                  todos={todos}
+                  uiVisible={uiVisible}
+                  onToggleQueueItem={handleToggleTodoPlay}
+                  onCompleteTodo={handleCompleteTodo}
+                  onResetTodo={handleResetTodo}
+                  onDeleteTodo={handleDeleteTodo}
+                />
+              )}
+            </div>
           ) : (
             (() => {
               const d = buildClockDigits(singleActiveZone.iana_zone);
@@ -935,7 +923,7 @@ export default function App() {
         </main>
       )}
 
-      {/* Subtle Bottom Action Bar — Only when cursor/touch moves */}
+      {/* Subtle Bottom Action Bar — Main Timer Separate Controls */}
       {(isTimerMode || canOfferMakeDefault || (isPortrait && timezones.length > 0)) && (
         <div className={`floating-bottombar ${uiVisible ? 'visible' : ''}`}>
           {isTimerMode ? (
@@ -953,25 +941,10 @@ export default function App() {
                 type="button"
                 className="outline-btn"
                 onClick={handleResetTimer}
-                title="Reset"
+                title="Reset Main Timer"
               >
                 <RotateCcw size={14} />
               </button>
-
-              {mode === 'long_timer' && activeTodo && (
-                <button
-                  type="button"
-                  className="outline-btn"
-                  onClick={() =>
-                    setOpenMenu(isPortrait ? 'mobile' : 'timer')
-                  }
-                >
-                  <span>
-                    {activeTodo.title} ·{' '}
-                    {formatCountdown(activeTodo.remaining_seconds, activeTodo.allocated_seconds >= 3600)}
-                  </span>
-                </button>
-              )}
             </>
           ) : isPortrait && timezones.length > 0 ? (
             <div className="mobile-bottom-zones">

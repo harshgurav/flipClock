@@ -107,6 +107,194 @@ button {
   justify-content: center;
   width: 100%;
   padding: 0 20px;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Ensure open Timer dropdown never overlaps the main Flip Clock even on shorter laptop screens */
+.pure-screen.menu-open-timer .center-clock-canvas {
+  transform: translateY(clamp(0px, calc(265px - 26dvh), 88px));
+}
+
+.timer-and-queue-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 3.2dvh, 34px);
+  width: 100%;
+}
+
+/* ==========================================
+   VISIBLE TASK QUEUE (SMALLER THAN MAIN TIMER)
+   ========================================== */
+.visible-queue-wrap {
+  width: 100%;
+  max-width: min(880px, 92vw);
+  display: flex;
+  justify-content: center;
+}
+
+.visible-queue-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-height: 20dvh;
+  overflow-y: auto;
+  padding: 2px 4px;
+}
+
+.queue-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px 9px;
+  border-radius: 10px;
+  background: rgba(12, 12, 16, 0.65);
+  border: 1px solid var(--btn-outline);
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.queue-card:hover {
+  border-color: var(--btn-outline-engaged);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.night-mode .queue-card:hover {
+  background: rgba(229, 34, 34, 0.06);
+}
+
+.queue-card.is-running {
+  border-color: var(--digit);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.night-mode .queue-card.is-running {
+  background: rgba(229, 34, 34, 0.07);
+}
+
+.queue-card.is-done {
+  opacity: 0.36;
+  cursor: default;
+}
+
+.queue-check {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid var(--btn-outline-engaged);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--btn-fill-text);
+  transition: all 0.14s ease;
+}
+
+.queue-check.checked,
+.queue-check:hover {
+  background: var(--btn-fill-bg);
+  border-color: var(--btn-fill-bg);
+  color: var(--btn-fill-text);
+}
+
+.queue-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--digit);
+  flex-shrink: 0;
+  animation: queuePulse 1.6s ease-in-out infinite;
+}
+
+@keyframes queuePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.queue-card__title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-card.is-done .queue-card__title {
+  text-decoration: line-through;
+}
+
+.queue-card__time {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: -0.2px;
+}
+
+.queue-card.is-running .queue-card__time {
+  color: var(--digit);
+}
+
+.queue-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.queue-card:hover .queue-card__actions {
+  opacity: 1;
+}
+
+.queue-micro-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--btn-text);
+  border: 1px solid transparent;
+  transition: all 0.14s ease;
+}
+
+.queue-micro-btn:hover {
+  background: var(--btn-fill-bg);
+  color: var(--btn-fill-text);
+}
+
+.queue-card__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.queue-card__progress-fill {
+  height: 100%;
+  background: var(--digit);
+  opacity: 0.7;
+  transition: width 0.35s linear;
 }
 
 /* ==========================================
@@ -521,6 +709,93 @@ button {
   width: min(350px, 92vw);
   max-height: 76vh;
   overflow-y: auto;
+}
+
+.dropdown-panel--timer-compact {
+  width: min(440px, 94vw);
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.compact-duration-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.compact-duration-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.compact-presets-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compact-presets-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.preset-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--btn-outline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.preset-inline-pill.selected {
+  border-color: var(--btn-outline-engaged);
+}
+
+.preset-inline-pill__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  color: var(--text-main);
+  transition: all 0.14s ease;
+}
+
+.preset-inline-pill__btn:hover {
+  background: var(--btn-fill-bg);
+  color: var(--btn-fill-text);
+}
+
+.preset-inline-pill__btn:hover .mono-dim {
+  color: var(--btn-fill-text);
+}
+
+.preset-inline-pill__icon {
+  width: 22px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--btn-text);
+  border-left: 1px solid var(--btn-outline);
+  transition: all 0.14s ease;
+}
+
+.preset-inline-pill__icon:hover {
+  background: var(--btn-fill-bg);
+  color: var(--btn-fill-text);
+}
+
+.queue-trigger-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .seg-row {
@@ -1091,6 +1366,16 @@ button {
 .pure-screen.is-portrait .floating-bottombar {
   bottom: max(20px, env(safe-area-inset-bottom));
   gap: 8px;
+}
+
+.pure-screen.is-portrait .queue-card__actions {
+  opacity: 1;
+}
+
+.pure-screen.is-portrait .timer-and-queue-stack:has(.visible-queue-wrap) .flip-clock-stage--rows-3 .flip-card {
+  width: min(30vw, 17dvh, 132px);
+  height: min(36vw, 19dvh, 148px);
+  font-size: min(22vw, 13.5dvh, 104px);
 }
 
 /* ==========================================

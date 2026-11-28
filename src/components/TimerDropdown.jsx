@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   Clock,
-  Play,
-  Pause,
   RotateCcw,
   Plus,
   Pencil,
@@ -10,7 +8,7 @@ import {
   Check,
   X
 } from 'lucide-react';
-import { formatCountdown, formatDurationHuman } from '../utils/timeUtils';
+import { formatDurationHuman } from '../utils/timeUtils';
 
 export default function TimerDropdown({
   isOpen,
@@ -34,16 +32,11 @@ export default function TimerDropdown({
   onCreatePreset,
   onUpdatePreset,
   onDeletePreset,
-  // Timed Todos CRUD (shown when Long Timer is active)
-  todos,
+  // Queue Adder (tasks themselves display in the Visible Queue below main timer)
+  todosCount = 0,
   autoAdvance,
   onToggleAutoAdvance,
   onCreateTodo,
-  onUpdateTodo,
-  onDeleteTodo,
-  onToggleTodoPlay,
-  onCompleteTodo,
-  onResetTodo,
   onResetAllTodos
 }) {
   const [customH, setCustomH] = useState(4);
@@ -56,15 +49,11 @@ export default function TimerDropdown({
   const [presetH, setPresetH] = useState(0);
   const [presetM, setPresetM] = useState(25);
 
-  // Timed Todo CRUD form
+  // Add to Queue button & inline 1-row form
+  const [showQueueAdder, setShowQueueAdder] = useState(false);
   const [todoTitle, setTodoTitle] = useState('');
-  const [todoH, setTodoH] = useState(0);
-  const [todoM, setTodoM] = useState(45);
-
-  const [editingTodoId, setEditingTodoId] = useState(null);
-  const [editTodoTitle, setEditTodoTitle] = useState('');
-  const [editTodoH, setEditTodoH] = useState(0);
-  const [editTodoM, setEditTodoM] = useState(30);
+  const [todoH, setTodoH] = useState(1);
+  const [todoM, setTodoM] = useState(0);
 
   const modeLabel = mode === 'clock' ? 'Clock' : mode === 'pomodoro' ? 'Pomodoro' : 'Timer';
   const modePresets = presets.filter((p) => p.mode === mode);
@@ -130,31 +119,6 @@ export default function TimerDropdown({
     setTodoTitle('');
   }
 
-  function startEditTodo(t) {
-    setEditingTodoId(t.id);
-    setEditTodoTitle(t.title);
-    setEditTodoH(Math.floor(t.allocated_seconds / 3600));
-    setEditTodoM(Math.floor((t.allocated_seconds % 3600) / 60));
-  }
-
-  async function submitEditTodo(e, todo) {
-    e.preventDefault();
-    if (!editTodoTitle.trim()) return;
-    const newAlloc = Math.max(60, Number(editTodoH) * 3600 + Number(editTodoM) * 60);
-    const delta = newAlloc - todo.allocated_seconds;
-    const nextRem =
-      todo.status === 'pending'
-        ? newAlloc
-        : Math.max(0, Math.min(newAlloc, todo.remaining_seconds + delta));
-
-    await onUpdateTodo(todo.id, {
-      title: editTodoTitle.trim(),
-      allocated_seconds: newAlloc,
-      remaining_seconds: nextRem
-    });
-    setEditingTodoId(null);
-  }
-
   return (
     <div className="menu-anchor">
       <button
@@ -168,7 +132,7 @@ export default function TimerDropdown({
       </button>
 
       {isOpen && (
-        <div className="dropdown-panel dropdown-panel--wide">
+        <div className="dropdown-panel dropdown-panel--timer-compact">
           {/* Mode Selector */}
           <div className="seg-row">
             <button
@@ -216,37 +180,35 @@ export default function TimerDropdown({
 
           {/* Pomodoro Options */}
           {mode === 'pomodoro' && (
-            <>
-              <div className="seg-row">
-                <button
-                  type="button"
-                  className={`outline-chip ${pomoPhase === 'work' ? 'selected' : ''}`}
-                  onClick={() => onSwitchPomoPhase('work')}
-                >
-                  Focus
-                </button>
-                <button
-                  type="button"
-                  className={`outline-chip ${pomoPhase === 'short_break' ? 'selected' : ''}`}
-                  onClick={() => onSwitchPomoPhase('short_break')}
-                >
-                  Short
-                </button>
-                <button
-                  type="button"
-                  className={`outline-chip ${pomoPhase === 'long_break' ? 'selected' : ''}`}
-                  onClick={() => onSwitchPomoPhase('long_break')}
-                >
-                  Long
-                </button>
-              </div>
-            </>
+            <div className="seg-row">
+              <button
+                type="button"
+                className={`outline-chip ${pomoPhase === 'work' ? 'selected' : ''}`}
+                onClick={() => onSwitchPomoPhase('work')}
+              >
+                Focus
+              </button>
+              <button
+                type="button"
+                className={`outline-chip ${pomoPhase === 'short_break' ? 'selected' : ''}`}
+                onClick={() => onSwitchPomoPhase('short_break')}
+              >
+                Short
+              </button>
+              <button
+                type="button"
+                className={`outline-chip ${pomoPhase === 'long_break' ? 'selected' : ''}`}
+                onClick={() => onSwitchPomoPhase('long_break')}
+              >
+                Long
+              </button>
+            </div>
           )}
 
-          {/* Long Session Duration Picker */}
+          {/* Long Session Duration Picker (Single Compact Row!) */}
           {mode === 'long_timer' && (
-            <div className="long-duration-box">
-              <div className="seg-row">
+            <div className="compact-duration-bar">
+              <div className="compact-duration-chips">
                 {[3600, 7200, 10800, 14400, 21600].map((sec) => (
                   <button
                     key={sec}
@@ -287,15 +249,51 @@ export default function TimerDropdown({
             </div>
           )}
 
-          {/* Presets CRUD (for Pomodoro & Long Timer) */}
+          {/* Compact Presets Bar */}
           {(mode === 'pomodoro' || mode === 'long_timer') && (
-            <>
-              <div className="dropdown-divider" />
-              <div className="subsection-bar">
-                <span className="micro-label">Presets</span>
+            <div className="compact-presets-section">
+              <div className="compact-presets-chips">
+                {modePresets.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`preset-inline-pill ${activePresetId === p.id ? 'selected' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="preset-inline-pill__btn"
+                      onClick={() => onSelectPreset(p)}
+                    >
+                      <span>{p.name}</span>
+                      <span className="mono-dim">{formatDurationHuman(p.duration_seconds)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="preset-inline-pill__icon"
+                      onClick={() => startEditPreset(p)}
+                      title="Edit preset"
+                    >
+                      <Pencil size={10} />
+                    </button>
+                    <button
+                      type="button"
+                      className="preset-inline-pill__icon"
+                      onClick={() => onDeletePreset(p.id)}
+                      title="Delete preset"
+                    >
+                      <Trash2 size={10} />
+                    </button>
+                  </div>
+                ))}
+
                 {!addingPreset && (
-                  <button type="button" className="mini-icon-btn" onClick={startNewPreset} title="Save Preset">
-                    <Plus size={12} />
+                  <button
+                    type="button"
+                    className="outline-chip"
+                    onClick={startNewPreset}
+                    title="Save new preset"
+                  >
+                    <Plus size={12} style={{ marginRight: 3 }} />
+                    <span>Preset</span>
                   </button>
                 )}
               </div>
@@ -304,10 +302,11 @@ export default function TimerDropdown({
                 <form className="compact-form__row" onSubmit={submitPreset}>
                   <input
                     type="text"
-                    placeholder="Name"
+                    placeholder="Preset name..."
                     value={presetName}
                     onChange={(e) => setPresetName(e.target.value)}
                     className="minimal-input"
+                    autoFocus
                     required
                   />
                   <input
@@ -341,217 +340,89 @@ export default function TimerDropdown({
                   </button>
                 </form>
               )}
-
-              <div className="dropdown-list dropdown-list--compact">
-                {modePresets.map((p) => (
-                  <div
-                    key={p.id}
-                    className={`dropdown-row ${activePresetId === p.id ? 'selected' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      className="dropdown-row__main"
-                      onClick={() => onSelectPreset(p)}
-                    >
-                      <span>{p.name}</span>
-                      <span className="mono-dim">{formatDurationHuman(p.duration_seconds)}</span>
-                    </button>
-                    <div className="dropdown-row__actions">
-                      <button
-                        type="button"
-                        className="mini-icon-btn"
-                        onClick={() => startEditPreset(p)}
-                        title="Edit"
-                      >
-                        <Pencil size={11} />
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-icon-btn"
-                        onClick={() => onDeletePreset(p.id)}
-                        title="Delete"
-                      >
-                        <Trash2 size={11} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
+            </div>
           )}
 
-          {/* Timed Todos CRUD — Appears automatically when setting/using Longer Sessions */}
+          {/* Add to Queue Action (Never expands downward with a task list; tasks render in Visible Queue below timer!) */}
           {mode === 'long_timer' && (
             <>
               <div className="dropdown-divider" />
-              <div className="subsection-bar">
-                <span className="micro-label">Timed Todos</span>
-                <div className="subsection-bar__right">
+              {!showQueueAdder ? (
+                <div className="queue-trigger-row">
                   <button
                     type="button"
-                    className={`outline-chip outline-chip--xs ${autoAdvance ? 'selected' : ''}`}
-                    onClick={onToggleAutoAdvance}
-                    title="Auto-advance tasks sequentially"
+                    className="outline-btn outline-btn--full"
+                    onClick={() => setShowQueueAdder(true)}
                   >
-                    Auto
+                    <Plus size={13} />
+                    <span>Add to Queue</span>
                   </button>
-                  {todos.length > 0 && (
-                    <button
-                      type="button"
-                      className="mini-icon-btn"
-                      onClick={onResetAllTodos}
-                      title="Reset All Tasks"
-                    >
-                      <RotateCcw size={11} />
-                    </button>
-                  )}
-                </div>
-              </div>
 
-              <form className="compact-form__row" onSubmit={submitNewTodo}>
-                <input
-                  type="text"
-                  placeholder="Add task..."
-                  value={todoTitle}
-                  onChange={(e) => setTodoTitle(e.target.value)}
-                  className="minimal-input"
-                  required
-                />
-                <input
-                  type="number"
-                  min="0"
-                  max="12"
-                  value={todoH}
-                  onChange={(e) => setTodoH(e.target.value)}
-                  className="minimal-input minimal-input--num"
-                  aria-label="Task hours"
-                />
-                <span className="mono-dim">h</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="59"
-                  value={todoM}
-                  onChange={(e) => setTodoM(e.target.value)}
-                  className="minimal-input minimal-input--num"
-                  aria-label="Task minutes"
-                />
-                <span className="mono-dim">m</span>
-                <button type="submit" className="mini-icon-btn" title="Add Task">
-                  <Plus size={13} />
-                </button>
-              </form>
-
-              <div className="dropdown-list dropdown-list--todos">
-                {todos.map((todo) => {
-                  const isDone = todo.status === 'completed';
-                  const isActive = todo.status === 'active';
-
-                  if (editingTodoId === todo.id) {
-                    return (
-                      <form
-                        key={todo.id}
-                        className="compact-form__row"
-                        onSubmit={(e) => submitEditTodo(e, todo)}
-                      >
-                        <input
-                          type="text"
-                          value={editTodoTitle}
-                          onChange={(e) => setEditTodoTitle(e.target.value)}
-                          className="minimal-input"
-                          autoFocus
-                          required
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="12"
-                          value={editTodoH}
-                          onChange={(e) => setEditTodoH(e.target.value)}
-                          className="minimal-input minimal-input--num"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="59"
-                          value={editTodoM}
-                          onChange={(e) => setEditTodoM(e.target.value)}
-                          className="minimal-input minimal-input--num"
-                        />
-                        <button type="submit" className="mini-icon-btn">
-                          <Check size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => setEditingTodoId(null)}
-                        >
-                          <X size={11} />
-                        </button>
-                      </form>
-                    );
-                  }
-
-                  return (
-                    <div
-                      key={todo.id}
-                      className={`todo-dropdown-row ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
-                    >
+                  {todosCount > 0 && (
+                    <>
                       <button
                         type="button"
-                        className={`mini-check ${isDone ? 'checked' : ''}`}
-                        onClick={() => onCompleteTodo(todo)}
-                        title="Complete"
+                        className={`outline-chip ${autoAdvance ? 'selected' : ''}`}
+                        onClick={onToggleAutoAdvance}
+                        title="Auto-advance to next queue item when finished"
                       >
-                        {isDone && <Check size={10} />}
+                        Auto
                       </button>
-
-                      <span className="todo-dropdown-title">{todo.title}</span>
-
-                      <span className="mono-dim todo-dropdown-time">
-                        {formatCountdown(todo.remaining_seconds, todo.allocated_seconds >= 3600)}
-                      </span>
-
-                      <div className="dropdown-row__actions">
-                        {!isDone && (
-                          <button
-                            type="button"
-                            className={`mini-icon-btn ${isActive ? 'active' : ''}`}
-                            onClick={() => onToggleTodoPlay(todo)}
-                            title={isActive ? 'Pause' : 'Start'}
-                          >
-                            {isActive ? <Pause size={11} /> : <Play size={11} />}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => onResetTodo(todo.id)}
-                          title="Reset"
-                        >
-                          <RotateCcw size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => startEditTodo(todo)}
-                          title="Edit"
-                        >
-                          <Pencil size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={() => onDeleteTodo(todo.id)}
-                          title="Delete"
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      <button
+                        type="button"
+                        className="mini-icon-btn"
+                        onClick={onResetAllTodos}
+                        title="Reset all queue timers"
+                      >
+                        <RotateCcw size={12} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <form className="compact-form__row" onSubmit={submitNewTodo}>
+                  <input
+                    type="text"
+                    placeholder="Task for queue..."
+                    value={todoTitle}
+                    onChange={(e) => setTodoTitle(e.target.value)}
+                    className="minimal-input"
+                    autoFocus
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    max="12"
+                    value={todoH}
+                    onChange={(e) => setTodoH(e.target.value)}
+                    className="minimal-input minimal-input--num"
+                    aria-label="Task hours"
+                  />
+                  <span className="mono-dim">h</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    value={todoM}
+                    onChange={(e) => setTodoM(e.target.value)}
+                    className="minimal-input minimal-input--num"
+                    aria-label="Task minutes"
+                  />
+                  <span className="mono-dim">m</span>
+                  <button type="submit" className="outline-chip selected">
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-icon-btn"
+                    onClick={() => setShowQueueAdder(false)}
+                    title="Done"
+                  >
+                    <X size={12} />
+                  </button>
+                </form>
+              )}
             </>
           )}
         </div>
