@@ -41,6 +41,8 @@ export default function MobileSettingsMenu({
   timerRunning,
   onToggleStartPause,
   onResetTimer,
+  standardTimerTotal = 900,
+  onSetStandardTimerDuration,
   pomoPhase,
   onSwitchPomoPhase,
   longTimerTotal,
@@ -86,6 +88,11 @@ export default function MobileSettingsMenu({
     if (initialSection) setSection(initialSection);
   }, [initialSection]);
 
+  // Standard Timer custom duration
+  const [timerH, setTimerH] = useState(0);
+  const [timerM, setTimerM] = useState(15);
+  const [timerS, setTimerS] = useState(0);
+
   // Custom Long Timer duration
   const [customH, setCustomH] = useState(4);
   const [customM, setCustomM] = useState(0);
@@ -128,6 +135,15 @@ export default function MobileSettingsMenu({
     return pool.filter((item) => item.searchText.includes(q)).slice(0, 14);
   }, [catalog, zoneQuery, timezones]);
 
+  function handleStandardTimerSet(e) {
+    e.preventDefault();
+    const secs = Math.max(
+      5,
+      Number(timerH) * 3600 + Number(timerM) * 60 + Number(timerS)
+    );
+    onSetStandardTimerDuration(secs);
+  }
+
   function handleCustomDuration(e) {
     e.preventDefault();
     const secs = Math.max(60, Number(customH) * 3600 + Number(customM) * 60);
@@ -137,7 +153,10 @@ export default function MobileSettingsMenu({
   function startNewPreset() {
     setEditingPresetId(null);
     setPresetName('');
-    if (mode === 'pomodoro') {
+    if (mode === 'timer') {
+      setPresetH(Math.floor(standardTimerTotal / 3600));
+      setPresetM(Math.max(1, Math.floor((standardTimerTotal % 3600) / 60)));
+    } else if (mode === 'pomodoro') {
       setPresetH(0);
       setPresetM(25);
     } else {
@@ -421,6 +440,13 @@ export default function MobileSettingsMenu({
                 </button>
                 <button
                   type="button"
+                  className={`outline-chip ${mode === 'timer' ? 'selected' : ''}`}
+                  onClick={() => onChangeMode('timer')}
+                >
+                  Timer
+                </button>
+                <button
+                  type="button"
                   className={`outline-chip ${mode === 'pomodoro' ? 'selected' : ''}`}
                   onClick={() => onChangeMode('pomodoro')}
                 >
@@ -435,7 +461,7 @@ export default function MobileSettingsMenu({
                 </button>
               </div>
 
-              {(mode === 'pomodoro' || mode === 'long_timer') && (
+              {(mode === 'timer' || mode === 'pomodoro' || mode === 'long_timer') && (
                 <>
                   <div className="seg-row">
                     <button
@@ -455,6 +481,56 @@ export default function MobileSettingsMenu({
                       <span>Reset</span>
                     </button>
                   </div>
+
+                  {mode === 'timer' && (
+                    <div className="long-duration-box">
+                      <div className="seg-row">
+                        {[300, 600, 900, 1800, 2700, 3600].map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            className={`outline-chip ${standardTimerTotal === sec ? 'selected' : ''}`}
+                            onClick={() => onSetStandardTimerDuration(sec)}
+                          >
+                            {formatDurationHuman(sec)}
+                          </button>
+                        ))}
+                      </div>
+
+                      <form className="compact-hm-row" onSubmit={handleStandardTimerSet}>
+                        <input
+                          type="number"
+                          min="0"
+                          max="24"
+                          value={timerH}
+                          onChange={(e) => setTimerH(e.target.value)}
+                          className="minimal-input minimal-input--num"
+                        />
+                        <span className="mono-dim">h</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="59"
+                          value={timerM}
+                          onChange={(e) => setTimerM(e.target.value)}
+                          className="minimal-input minimal-input--num"
+                        />
+                        <span className="mono-dim">m</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="59"
+                          value={timerS}
+                          onChange={(e) => setTimerS(e.target.value)}
+                          className="minimal-input minimal-input--num"
+                        />
+                        <span className="mono-dim">s</span>
+                        <button type="submit" className="outline-chip">
+                          Set
+                        </button>
+                      </form>
+                    </div>
+                  )}
 
                   {mode === 'pomodoro' && (
                     <div className="seg-row">

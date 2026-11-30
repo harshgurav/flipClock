@@ -42,7 +42,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS timer_presets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    mode TEXT NOT NULL CHECK(mode IN ('pomodoro', 'long_timer')),
+    mode TEXT NOT NULL CHECK(mode IN ('timer', 'pomodoro', 'long_timer')),
     duration_seconds INTEGER NOT NULL,
     short_break_seconds INTEGER DEFAULT 300,
     long_break_seconds INTEGER DEFAULT 900,
@@ -83,11 +83,39 @@ db.exec(`
   );
 `);
 
-// Safe migration for existing databases created before is_default existed
+// Safe migration for existing databases created before is_default or 'timer' mode existed
 try {
   db.exec('ALTER TABLE timezones ADD COLUMN is_default INTEGER DEFAULT 0;');
 } catch {
   // Column already exists
+}
+
+try {
+  const tableInfo = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'timer_presets'")
+    .get();
+  if (tableInfo?.sql && !tableInfo.sql.includes("'timer'")) {
+    db.exec(`
+      BEGIN TRANSACTION;
+      CREATE TABLE timer_presets_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK(mode IN ('timer', 'pomodoro', 'long_timer')),
+        duration_seconds INTEGER NOT NULL,
+        short_break_seconds INTEGER DEFAULT 300,
+        long_break_seconds INTEGER DEFAULT 900,
+        cycles_before_long_break INTEGER DEFAULT 4,
+        created_at TEXT DEFAULT (datetime('now'))
+      );
+      INSERT INTO timer_presets_new (id, name, mode, duration_seconds, short_break_seconds, long_break_seconds, cycles_before_long_break, created_at)
+      SELECT id, name, mode, duration_seconds, short_break_seconds, long_break_seconds, cycles_before_long_break, created_at FROM timer_presets;
+      DROP TABLE timer_presets;
+      ALTER TABLE timer_presets_new RENAME TO timer_presets;
+      COMMIT;
+    `);
+  }
+} catch {
+  // Ignore migration error if already migrated
 }
 
 function seedDefaults() {
@@ -97,6 +125,7 @@ function seedDefaults() {
     show_seconds: 'true',
     auto_advance_todos: 'true',
     active_mode: 'clock',
+    timer_seconds: '900',
     long_timer_seconds: '14400',
     default_timezone: 'local'
   };
@@ -115,6 +144,8 @@ function seedDefaults() {
       INSERT INTO timer_presets (name, mode, duration_seconds, short_break_seconds, long_break_seconds, cycles_before_long_break)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
+    insertPreset.run('10m Timer', 'timer', 600, 0, 0, 1);
+    insertPreset.run('30m Timer', 'timer', 1800, 0, 0, 1);
     insertPreset.run('Classic (25m)', 'pomodoro', 1500, 300, 900, 4);
     insertPreset.run('Deep Flow (50m)', 'pomodoro', 3000, 600, 1200, 3);
     insertPreset.run('4-Hour Marathon', 'long_timer', 14400, 0, 0, 1);

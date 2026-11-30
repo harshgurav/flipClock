@@ -19,6 +19,9 @@ export default function TimerDropdown({
   showSeconds,
   onToggle24h,
   onToggleSeconds,
+  // Standard Timer
+  standardTimerTotal = 900,
+  onSetStandardTimerDuration,
   // Pomodoro
   pomoPhase,
   onSwitchPomoPhase,
@@ -39,6 +42,10 @@ export default function TimerDropdown({
   onCreateTodo,
   onResetAllTodos
 }) {
+  const [timerH, setTimerH] = useState(0);
+  const [timerM, setTimerM] = useState(15);
+  const [timerS, setTimerS] = useState(0);
+
   const [customH, setCustomH] = useState(4);
   const [customM, setCustomM] = useState(0);
 
@@ -55,8 +62,24 @@ export default function TimerDropdown({
   const [todoH, setTodoH] = useState(1);
   const [todoM, setTodoM] = useState(0);
 
-  const modeLabel = mode === 'clock' ? 'Clock' : mode === 'pomodoro' ? 'Pomodoro' : 'Timer';
+  const modeLabel =
+    mode === 'clock'
+      ? 'Clock'
+      : mode === 'timer'
+      ? 'Timer'
+      : mode === 'pomodoro'
+      ? 'Pomodoro'
+      : 'Long';
   const modePresets = presets.filter((p) => p.mode === mode);
+
+  function handleStandardTimerSet(e) {
+    e.preventDefault();
+    const secs = Math.max(
+      5,
+      Number(timerH) * 3600 + Number(timerM) * 60 + Number(timerS)
+    );
+    onSetStandardTimerDuration(secs);
+  }
 
   function handleCustomDuration(e) {
     e.preventDefault();
@@ -67,7 +90,10 @@ export default function TimerDropdown({
   function startNewPreset() {
     setEditingPresetId(null);
     setPresetName('');
-    if (mode === 'pomodoro') {
+    if (mode === 'timer') {
+      setPresetH(Math.floor(standardTimerTotal / 3600));
+      setPresetM(Math.max(1, Math.floor((standardTimerTotal % 3600) / 60)));
+    } else if (mode === 'pomodoro') {
       setPresetH(0);
       setPresetM(25);
     } else {
@@ -133,7 +159,7 @@ export default function TimerDropdown({
 
       {isOpen && (
         <div className="dropdown-panel dropdown-panel--timer-compact">
-          {/* Mode Selector */}
+          {/* Mode Selector: Clock | Timer | Pomodoro | Long */}
           <div className="seg-row">
             <button
               type="button"
@@ -141,6 +167,13 @@ export default function TimerDropdown({
               onClick={() => onChangeMode('clock')}
             >
               Clock
+            </button>
+            <button
+              type="button"
+              className={`outline-chip ${mode === 'timer' ? 'selected' : ''}`}
+              onClick={() => onChangeMode('timer')}
+            >
+              Timer
             </button>
             <button
               type="button"
@@ -175,6 +208,60 @@ export default function TimerDropdown({
               >
                 Seconds
               </button>
+            </div>
+          )}
+
+          {/* Standard Timer Duration Picker (Quick chips + Custom h:m:s) */}
+          {mode === 'timer' && (
+            <div className="compact-duration-bar">
+              <div className="compact-duration-chips">
+                {[300, 600, 900, 1800, 2700, 3600].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    className={`outline-chip ${standardTimerTotal === sec ? 'selected' : ''}`}
+                    onClick={() => onSetStandardTimerDuration(sec)}
+                  >
+                    {formatDurationHuman(sec)}
+                  </button>
+                ))}
+              </div>
+
+              <form className="compact-hm-row" onSubmit={handleStandardTimerSet}>
+                <input
+                  type="number"
+                  min="0"
+                  max="24"
+                  value={timerH}
+                  onChange={(e) => setTimerH(e.target.value)}
+                  className="minimal-input minimal-input--num"
+                  aria-label="Hours"
+                />
+                <span className="mono-dim">h</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="59"
+                  value={timerM}
+                  onChange={(e) => setTimerM(e.target.value)}
+                  className="minimal-input minimal-input--num"
+                  aria-label="Minutes"
+                />
+                <span className="mono-dim">m</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="59"
+                  value={timerS}
+                  onChange={(e) => setTimerS(e.target.value)}
+                  className="minimal-input minimal-input--num"
+                  aria-label="Seconds"
+                />
+                <span className="mono-dim">s</span>
+                <button type="submit" className="outline-chip">
+                  Set
+                </button>
+              </form>
             </div>
           )}
 
@@ -250,7 +337,7 @@ export default function TimerDropdown({
           )}
 
           {/* Compact Presets Bar */}
-          {(mode === 'pomodoro' || mode === 'long_timer') && (
+          {(mode === 'timer' || mode === 'pomodoro' || mode === 'long_timer') && (
             <div className="compact-presets-section">
               <div className="compact-presets-chips">
                 {modePresets.map((p) => (

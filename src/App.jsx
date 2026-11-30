@@ -72,7 +72,8 @@ export default function App() {
   const [presets, setPresets] = useState([]);
   const [activePresetId, setActivePresetId] = useState(null);
 
-  // Pomodoro & Long Timer state
+  // Standard Timer, Pomodoro & Long Timer state
+  const [standardTimerTotal, setStandardTimerTotal] = useState(900);
   const [pomoConfig, setPomoConfig] = useState({
     work: 1500,
     short_break: 300,
@@ -112,13 +113,21 @@ export default function App() {
           setAutoAdvanceTodos(settingsRes.auto_advance_todos !== 'false');
         }
 
+        const savedTimer = Number(settingsRes.timer_seconds) || 900;
         const savedLong = Number(settingsRes.long_timer_seconds) || 14400;
+        setStandardTimerTotal(savedTimer);
         setLongTimerTotal(savedLong);
 
-        if (settingsRes.active_mode && ['clock', 'pomodoro', 'long_timer'].includes(settingsRes.active_mode)) {
+        if (
+          settingsRes.active_mode &&
+          ['clock', 'timer', 'pomodoro', 'long_timer'].includes(settingsRes.active_mode)
+        ) {
           const initialMode = settingsRes.active_mode;
           setMode(initialMode);
-          if (initialMode === 'long_timer') {
+          if (initialMode === 'timer') {
+            setTimerTotal(savedTimer);
+            setTimerRemaining(savedTimer);
+          } else if (initialMode === 'long_timer') {
             setTimerTotal(savedLong);
             setTimerRemaining(savedLong);
           }
@@ -272,6 +281,17 @@ export default function App() {
         setTimerRemaining(cfg.work);
         setTimerRunning(false);
       }
+    } else if (curMode === 'timer') {
+      setTimerRunning(false);
+      api
+        .createSession({
+          mode: 'timer',
+          label: 'Timer',
+          planned_seconds: timerTotalRef.current,
+          actual_seconds: timerTotalRef.current,
+          completed_todos_count: 0
+        })
+        .catch(() => {});
     } else if (curMode === 'long_timer') {
       setTimerRunning(false);
       api
@@ -298,7 +318,12 @@ export default function App() {
       if (deltaSec < 1) return;
       lastTick += deltaSec * 1000;
 
-      if (timerRunningRef.current && (modeRef.current === 'pomodoro' || modeRef.current === 'long_timer')) {
+      if (
+        timerRunningRef.current &&
+        (modeRef.current === 'timer' ||
+          modeRef.current === 'pomodoro' ||
+          modeRef.current === 'long_timer')
+      ) {
         setTimerRemaining((prev) => {
           if (prev <= deltaSec) {
             setTimeout(() => handleMainTimerFinished(), 0);
@@ -390,7 +415,10 @@ export default function App() {
     setActivePresetId(null);
     api.updateSettings({ active_mode: nextMode }).catch(() => {});
 
-    if (nextMode === 'pomodoro') {
+    if (nextMode === 'timer') {
+      setTimerTotal(standardTimerTotal);
+      setTimerRemaining(standardTimerTotal);
+    } else if (nextMode === 'pomodoro') {
       const dur = pomoConfig[pomoPhase] || 1500;
       setTimerTotal(dur);
       setTimerRemaining(dur);
@@ -398,6 +426,15 @@ export default function App() {
       setTimerTotal(longTimerTotal);
       setTimerRemaining(longTimerTotal);
     }
+  }
+
+  function handleSetStandardTimerDuration(seconds) {
+    setTimerRunning(false);
+    setStandardTimerTotal(seconds);
+    setTimerTotal(seconds);
+    setTimerRemaining(seconds);
+    setActivePresetId(null);
+    api.updateSettings({ timer_seconds: String(seconds) }).catch(() => {});
   }
 
   function handleSwitchPomoPhase(phase) {
@@ -432,7 +469,12 @@ export default function App() {
   function handleSelectPreset(preset) {
     setTimerRunning(false);
     setActivePresetId(preset.id);
-    if (preset.mode === 'pomodoro') {
+    if (preset.mode === 'timer') {
+      setStandardTimerTotal(preset.duration_seconds);
+      setTimerTotal(preset.duration_seconds);
+      setTimerRemaining(preset.duration_seconds);
+      api.updateSettings({ timer_seconds: String(preset.duration_seconds) }).catch(() => {});
+    } else if (preset.mode === 'pomodoro') {
       setPomoConfig({
         work: preset.duration_seconds,
         short_break: preset.short_break_seconds || 300,
@@ -670,7 +712,7 @@ export default function App() {
     [nowDate, use24h]
   );
 
-  const isTimerMode = mode === 'pomodoro' || mode === 'long_timer';
+  const isTimerMode = mode === 'timer' || mode === 'pomodoro' || mode === 'long_timer';
   const showSplitClocks = !isTimerMode && splitEnabled && timezones.length >= 1;
 
   // Determine Primary & Secondary Zones when Split Screen is active
@@ -731,6 +773,8 @@ export default function App() {
           showSeconds={showSeconds}
           onToggle24h={handleToggle24h}
           onToggleSeconds={handleToggleSeconds}
+          standardTimerTotal={standardTimerTotal}
+          onSetStandardTimerDuration={handleSetStandardTimerDuration}
           pomoPhase={pomoPhase}
           onSwitchPomoPhase={handleSwitchPomoPhase}
           longTimerTotal={longTimerTotal}
@@ -801,6 +845,8 @@ export default function App() {
           timerRunning={timerRunning}
           onToggleStartPause={handleToggleStartPause}
           onResetTimer={handleResetTimer}
+          standardTimerTotal={standardTimerTotal}
+          onSetStandardTimerDuration={handleSetStandardTimerDuration}
           pomoPhase={pomoPhase}
           onSwitchPomoPhase={handleSwitchPomoPhase}
           longTimerTotal={longTimerTotal}

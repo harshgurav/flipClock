@@ -215,8 +215,8 @@ app.post('/api/presets', (req, res) => {
     cycles_before_long_break = 4
   } = req.body || {};
 
-  if (!name || !['pomodoro', 'long_timer'].includes(mode) || !Number(duration_seconds) || Number(duration_seconds) < 10) {
-    return res.status(400).json({ error: 'Valid preset name, mode, and duration (>=10s) are required.' });
+  if (!name || !['timer', 'pomodoro', 'long_timer'].includes(mode) || !Number(duration_seconds) || Number(duration_seconds) < 5) {
+    return res.status(400).json({ error: 'Valid preset name, mode, and duration (>=5s) are required.' });
   }
 
   const info = db
@@ -262,8 +262,8 @@ app.put('/api/presets/:id', (req, res) => {
       ? Math.max(1, Math.round(Number(req.body.cycles_before_long_break)))
       : existing.cycles_before_long_break;
 
-  if (!name || duration_seconds < 10) {
-    return res.status(400).json({ error: 'Valid name and duration (>=10s) are required.' });
+  if (!name || duration_seconds < 5) {
+    return res.status(400).json({ error: 'Valid name and duration (>=5s) are required.' });
   }
 
   db.prepare(
