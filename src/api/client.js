@@ -56,18 +56,15 @@ const DEFAULT_SETTINGS = {
   show_seconds: 'true',
   auto_advance_todos: 'true',
   active_mode: 'clock',
-  timer_seconds: '900',
   long_timer_seconds: '14400',
   default_timezone: 'local'
 };
 
 const DEFAULT_PRESETS = [
-  { id: 1, name: '10m Timer', mode: 'timer', duration_seconds: 600, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 },
-  { id: 2, name: '30m Timer', mode: 'timer', duration_seconds: 1800, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 },
-  { id: 3, name: 'Classic (25m)', mode: 'pomodoro', duration_seconds: 1500, short_break_seconds: 300, long_break_seconds: 900, cycles_before_long_break: 4 },
-  { id: 4, name: 'Deep Flow (50m)', mode: 'pomodoro', duration_seconds: 3000, short_break_seconds: 600, long_break_seconds: 1200, cycles_before_long_break: 3 },
-  { id: 5, name: '4-Hour Marathon', mode: 'long_timer', duration_seconds: 14400, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 },
-  { id: 6, name: '2-Hour Block', mode: 'long_timer', duration_seconds: 7200, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 }
+  { id: 1, name: 'Classic (25m)', mode: 'pomodoro', duration_seconds: 1500, short_break_seconds: 300, long_break_seconds: 900, cycles_before_long_break: 4 },
+  { id: 2, name: 'Deep Flow (50m)', mode: 'pomodoro', duration_seconds: 3000, short_break_seconds: 600, long_break_seconds: 1200, cycles_before_long_break: 3 },
+  { id: 3, name: '4-Hour Marathon', mode: 'long_timer', duration_seconds: 14400, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 },
+  { id: 4, name: '2-Hour Block', mode: 'long_timer', duration_seconds: 7200, short_break_seconds: 0, long_break_seconds: 0, cycles_before_long_break: 1 }
 ];
 
 function sortTimezones(list) {

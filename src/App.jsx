@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Moon, Sun, Play, Pause, RotateCcw, Star } from 'lucide-react';
+import { Moon, Sun, Play, Pause, RotateCcw, Star, Flag, X } from 'lucide-react';
 import { api } from './api/client';
 import { soundEngine } from './audio/soundEngine';
-import { getWallTimeInZone, pad2, splitSeconds } from './utils/timeUtils';
+import { formatCountdown, getWallTimeInZone, pad2, splitSeconds } from './utils/timeUtils';
 import FlipClockFace from './components/faces/FlipClockFace';
 import TimerDropdown from './components/TimerDropdown';
 import ZonesDropdown from './components/ZonesDropdown';
@@ -72,8 +72,7 @@ export default function App() {
   const [presets, setPresets] = useState([]);
   const [activePresetId, setActivePresetId] = useState(null);
 
-  // Standard Timer, Pomodoro & Long Timer state
-  const [standardTimerTotal, setStandardTimerTotal] = useState(900);
+  // Pomodoro, Long Timer & Stopwatch state
   const [pomoConfig, setPomoConfig] = useState({
     work: 1500,
     short_break: 300,
@@ -87,6 +86,11 @@ export default function App() {
   const [timerRemaining, setTimerRemaining] = useState(1500);
   const [timerTotal, setTimerTotal] = useState(1500);
   const [timerRunning, setTimerRunning] = useState(false);
+
+  // Stopwatch state
+  const [stopwatchElapsed, setStopwatchElapsed] = useState(0);
+  const [stopwatchRunning, setStopwatchRunning] = useState(false);
+  const [stopwatchLaps, setStopwatchLaps] = useState([]);
 
   // Timed Todos CRUD
   const [todos, setTodos] = useState([]);
@@ -113,21 +117,16 @@ export default function App() {
           setAutoAdvanceTodos(settingsRes.auto_advance_todos !== 'false');
         }
 
-        const savedTimer = Number(settingsRes.timer_seconds) || 900;
         const savedLong = Number(settingsRes.long_timer_seconds) || 14400;
-        setStandardTimerTotal(savedTimer);
         setLongTimerTotal(savedLong);
 
         if (
           settingsRes.active_mode &&
-          ['clock', 'timer', 'pomodoro', 'long_timer'].includes(settingsRes.active_mode)
+          ['clock', 'pomodoro', 'long_timer', 'stopwatch'].includes(settingsRes.active_mode)
         ) {
           const initialMode = settingsRes.active_mode;
           setMode(initialMode);
-          if (initialMode === 'timer') {
-            setTimerTotal(savedTimer);
-            setTimerRemaining(savedTimer);
-          } else if (initialMode === 'long_timer') {
+          if (initialMode === 'long_timer') {
             setTimerTotal(savedLong);
             setTimerRemaining(savedLong);
           }
@@ -242,6 +241,8 @@ export default function App() {
   timerTotalRef.current = timerTotal;
   const timerRunningRef = useRef(timerRunning);
   timerRunningRef.current = timerRunning;
+  const stopwatchRunningRef = useRef(stopwatchRunning);
+  stopwatchRunningRef.current = stopwatchRunning;
 
   const handleMainTimerFinished = useCallback(async () => {
     soundEngine.playChime('complete');
@@ -281,17 +282,6 @@ export default function App() {
         setTimerRemaining(cfg.work);
         setTimerRunning(false);
       }
-    } else if (curMode === 'timer') {
-      setTimerRunning(false);
-      api
-        .createSession({
-          mode: 'timer',
-          label: 'Timer',
-          planned_seconds: timerTotalRef.current,
-          actual_seconds: timerTotalRef.current,
-          completed_todos_count: 0
-        })
-        .catch(() => {});
     } else if (curMode === 'long_timer') {
       setTimerRunning(false);
       api
@@ -306,7 +296,7 @@ export default function App() {
     }
   }, []);
 
-  // Drift-free 1-second countdown for main timer + active timed todo
+  // Drift-free 1-second ticker for main timer, stopwatch & active timed todo
   const syncCounterRef = useRef(0);
 
   useEffect(() => {
@@ -318,12 +308,7 @@ export default function App() {
       if (deltaSec < 1) return;
       lastTick += deltaSec * 1000;
 
-      if (
-        timerRunningRef.current &&
-        (modeRef.current === 'timer' ||
-          modeRef.current === 'pomodoro' ||
-          modeRef.current === 'long_timer')
-      ) {
+      if (timerRunningRef.current && (modeRef.current === 'pomodoro' || modeRef.current === 'long_timer')) {
         setTimerRemaining((prev) => {
           if (prev <= deltaSec) {
             setTimeout(() => handleMainTimerFinished(), 0);
@@ -331,6 +316,10 @@ export default function App() {
           }
           return prev - deltaSec;
         });
+      }
+
+      if (stopwatchRunningRef.current && modeRef.current === 'stopwatch') {
+        setStopwatchElapsed((prev) => prev + deltaSec);
       }
 
       const currentTodos = todosRef.current;
@@ -411,30 +400,21 @@ export default function App() {
   // Mode & Timer handlers
   function handleChangeMode(nextMode) {
     setTimerRunning(false);
+    setStopwatchRunning(false);
     setMode(nextMode);
     setActivePresetId(null);
     api.updateSettings({ active_mode: nextMode }).catch(() => {});
 
-    if (nextMode === 'timer') {
-      setTimerTotal(standardTimerTotal);
-      setTimerRemaining(standardTimerTotal);
-    } else if (nextMode === 'pomodoro') {
+    if (nextMode === 'pomodoro') {
       const dur = pomoConfig[pomoPhase] || 1500;
       setTimerTotal(dur);
       setTimerRemaining(dur);
     } else if (nextMode === 'long_timer') {
       setTimerTotal(longTimerTotal);
       setTimerRemaining(longTimerTotal);
+    } else if (nextMode === 'stopwatch') {
+      setOpenMenu(null);
     }
-  }
-
-  function handleSetStandardTimerDuration(seconds) {
-    setTimerRunning(false);
-    setStandardTimerTotal(seconds);
-    setTimerTotal(seconds);
-    setTimerRemaining(seconds);
-    setActivePresetId(null);
-    api.updateSettings({ timer_seconds: String(seconds) }).catch(() => {});
   }
 
   function handleSwitchPomoPhase(phase) {
@@ -465,16 +445,33 @@ export default function App() {
     setTimerRemaining(timerTotal);
   }
 
+  // Stopwatch handlers
+  function handleToggleStopwatch() {
+    setStopwatchRunning((prev) => !prev);
+  }
+
+  function handleLapStopwatch() {
+    setStopwatchLaps((prev) => [
+      { id: Date.now(), number: prev.length + 1, elapsed: stopwatchElapsed },
+      ...prev
+    ]);
+  }
+
+  function handleResetStopwatch() {
+    setStopwatchRunning(false);
+    setStopwatchElapsed(0);
+    setStopwatchLaps([]);
+  }
+
+  function handleRemoveLap(id) {
+    setStopwatchLaps((prev) => prev.filter((lap) => lap.id !== id));
+  }
+
   // Presets CRUD
   function handleSelectPreset(preset) {
     setTimerRunning(false);
     setActivePresetId(preset.id);
-    if (preset.mode === 'timer') {
-      setStandardTimerTotal(preset.duration_seconds);
-      setTimerTotal(preset.duration_seconds);
-      setTimerRemaining(preset.duration_seconds);
-      api.updateSettings({ timer_seconds: String(preset.duration_seconds) }).catch(() => {});
-    } else if (preset.mode === 'pomodoro') {
+    if (preset.mode === 'pomodoro') {
       setPomoConfig({
         work: preset.duration_seconds,
         short_break: preset.short_break_seconds || 300,
@@ -712,8 +709,10 @@ export default function App() {
     [nowDate, use24h]
   );
 
-  const isTimerMode = mode === 'timer' || mode === 'pomodoro' || mode === 'long_timer';
-  const showSplitClocks = !isTimerMode && splitEnabled && timezones.length >= 1;
+  const isTimerMode = mode === 'pomodoro' || mode === 'long_timer';
+  const isStopwatchMode = mode === 'stopwatch';
+  const showSplitClocks =
+    !isTimerMode && !isStopwatchMode && splitEnabled && timezones.length >= 1;
 
   // Determine Primary & Secondary Zones when Split Screen is active
   const [primarySplitZone, secondarySplitZone] = useMemo(() => {
@@ -746,13 +745,16 @@ export default function App() {
 
   // Check if currently selected zone can be offered "Make Default" quick button
   const canOfferMakeDefault =
-    !isTimerMode && String(activeZoneKey) !== String(defaultTimezoneKey);
+    !isTimerMode && !isStopwatchMode && String(activeZoneKey) !== String(defaultTimezoneKey);
 
-  // Timer digits when in Pomodoro or Long Timer
+  // Timer & Stopwatch digits
   const timerParts = splitSeconds(timerRemaining);
   const timerShowHours = mode === 'long_timer' || timerTotal >= 3600 || timerParts.hours > 0;
+  const stopwatchParts = splitSeconds(stopwatchElapsed);
 
-  const hasRightQueue = mode === 'long_timer' && todos.length > 0;
+  const hasRightQueue =
+    (mode === 'long_timer' && todos.length > 0) ||
+    (isStopwatchMode && stopwatchLaps.length > 0);
 
   return (
     <div
@@ -773,8 +775,6 @@ export default function App() {
           showSeconds={showSeconds}
           onToggle24h={handleToggle24h}
           onToggleSeconds={handleToggleSeconds}
-          standardTimerTotal={standardTimerTotal}
-          onSetStandardTimerDuration={handleSetStandardTimerDuration}
           pomoPhase={pomoPhase}
           onSwitchPomoPhase={handleSwitchPomoPhase}
           longTimerTotal={longTimerTotal}
@@ -845,8 +845,10 @@ export default function App() {
           timerRunning={timerRunning}
           onToggleStartPause={handleToggleStartPause}
           onResetTimer={handleResetTimer}
-          standardTimerTotal={standardTimerTotal}
-          onSetStandardTimerDuration={handleSetStandardTimerDuration}
+          stopwatchRunning={stopwatchRunning}
+          onToggleStopwatch={handleToggleStopwatch}
+          onLapStopwatch={handleLapStopwatch}
+          onResetStopwatch={handleResetStopwatch}
           pomoPhase={pomoPhase}
           onSwitchPomoPhase={handleSwitchPomoPhase}
           longTimerTotal={longTimerTotal}
@@ -928,7 +930,17 @@ export default function App() {
         </main>
       ) : (
         <main className="center-clock-canvas">
-          {isTimerMode ? (
+          {isStopwatchMode ? (
+            <FlipClockFace
+              hoursStr={stopwatchParts.hoursStr}
+              minutesStr={stopwatchParts.minutesStr}
+              secondsStr={stopwatchParts.secondsStr}
+              showHours={stopwatchParts.hours > 0}
+              showSeconds={true}
+              ampm=""
+              vertical={isPortrait}
+            />
+          ) : isTimerMode ? (
             <FlipClockFace
               hoursStr={timerParts.hoursStr}
               minutesStr={timerParts.minutesStr}
@@ -958,8 +970,8 @@ export default function App() {
         </main>
       )}
 
-      {/* Right-Most Side Visible Queue */}
-      {hasRightQueue && (
+      {/* Right-Most Side Visible Queue (Long Timer) OR Stopwatch Laps */}
+      {mode === 'long_timer' && todos.length > 0 && (
         <TaskQueueStrip
           todos={todos}
           uiVisible={uiVisible}
@@ -970,10 +982,76 @@ export default function App() {
         />
       )}
 
-      {/* Subtle Bottom Action Bar — Main Timer Separate Controls */}
-      {(isTimerMode || canOfferMakeDefault || (isPortrait && timezones.length > 0)) && (
+      {isStopwatchMode && stopwatchLaps.length > 0 && (
+        <aside className="right-queue-rail" aria-label="Stopwatch Laps">
+          <div className="right-queue-list">
+            {stopwatchLaps.map((lap) => (
+              <div key={lap.id} className="queue-card" style={{ cursor: 'default' }}>
+                <div className="queue-card__left">
+                  <span className="queue-card__title">Lap {lap.number}</span>
+                </div>
+                <div className="queue-card__right">
+                  <span className="queue-card__time">
+                    {formatCountdown(lap.elapsed, lap.elapsed >= 3600)}
+                  </span>
+                  {uiVisible && (
+                    <div className="queue-card__actions">
+                      <button
+                        type="button"
+                        className="queue-micro-btn"
+                        onClick={() => handleRemoveLap(lap.id)}
+                        title="Remove lap"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
+
+      {/* Subtle Bottom Action Bar — Separate Main Controls */}
+      {(isTimerMode ||
+        isStopwatchMode ||
+        canOfferMakeDefault ||
+        (isPortrait && timezones.length > 0)) && (
         <div className={`floating-bottombar ${uiVisible ? 'visible' : ''}`}>
-          {isTimerMode ? (
+          {isStopwatchMode ? (
+            <>
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={handleToggleStopwatch}
+              >
+                {stopwatchRunning ? <Pause size={14} /> : <Play size={14} />}
+                <span>{stopwatchRunning ? 'Pause' : 'Start'}</span>
+              </button>
+
+              {stopwatchRunning && (
+                <button
+                  type="button"
+                  className="outline-btn"
+                  onClick={handleLapStopwatch}
+                  title="Record Lap"
+                >
+                  <Flag size={13} />
+                  <span>Lap</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={handleResetStopwatch}
+                title="Reset Stopwatch"
+              >
+                <RotateCcw size={14} />
+              </button>
+            </>
+          ) : isTimerMode ? (
             <>
               <button
                 type="button"
